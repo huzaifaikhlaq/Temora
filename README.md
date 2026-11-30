@@ -17,6 +17,8 @@ Temora is a multi-tenant project management application. The Next.js App Router 
 
 Redis is shared by Celery and the Redis Stream event delivery paths. Compose preserves the `pgdata`, `redisdata`, and `issue_media` volumes. Report output is stored in the Sprint database.
 
+Project, Issue, Sprint and Billing services persist domain events with their own records, then publish them to Redis Streams. Workspace Service consumes the audit events into its append-only audit table; Notification Service processes recipient notifications separately.
+
 ## Docker Compose setup (PowerShell)
 
 Copy the sample files without overwriting any existing local environment files:

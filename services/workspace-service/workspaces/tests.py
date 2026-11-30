@@ -10,7 +10,11 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 
 from .models import AuditLog, Membership, OutgoingWebhook, Workspace
-from .tasks import _post_signed_webhook, _safe_public_addresses
+from .tasks import (
+    _post_signed_webhook,
+    _safe_public_addresses,
+    process_billing_events,
+)
 
 
 class WebhookAndAuditTests(TestCase):
@@ -107,6 +111,53 @@ class WebhookAndAuditTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["count"], 1)
         self.assertEqual(response.data["results"][0]["workspace_id"], str(self.workspace.id))
+
+    @patch("workspaces.tasks.redis.Redis.from_url")
+    def test_billing_subscription_event_is_added_to_audit(self, redis_from_url):
+        event_id = uuid.uuid4()
+        subscription_id = uuid.uuid4()
+        redis_client = redis_from_url.return_value
+        redis_client.xreadgroup.side_effect = [
+            [],
+            [
+                (
+                    "temora:events:billing",
+                    [
+                        (
+                            "1-0",
+                            {
+                                "event_id": str(event_id),
+                                "event_type": "billing.subscription.updated",
+                                "payload": json.dumps(
+                                    {
+                                        "workspace_id": str(self.workspace.id),
+                                        "subscription_id": str(subscription_id),
+                                        "actor_id": str(self.owner_id),
+                                        "previous": {"plan": "free"},
+                                        "new": {"plan": "pro"},
+                                    }
+                                ),
+                            },
+                        )
+                    ],
+                )
+            ],
+        ]
+
+        process_billing_events()
+
+        audit = AuditLog.objects.get(source_event_id=event_id)
+        self.assertEqual(audit.workspace, self.workspace)
+        self.assertEqual(audit.actor_id, self.owner_id)
+        self.assertEqual(audit.resource_type, "subscription")
+        self.assertEqual(audit.resource_id, str(subscription_id))
+        self.assertEqual(audit.previous_values, {"plan": "free"})
+        self.assertEqual(audit.new_values, {"plan": "pro"})
+        redis_client.xack.assert_called_once_with(
+            "temora:events:billing",
+            "workspace-billing-audit",
+            "1-0",
+        )
 
     @patch("workspaces.tasks.socket.getaddrinfo")
     def test_private_dns_destination_is_rejected(self, getaddrinfo):
