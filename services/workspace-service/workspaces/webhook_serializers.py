@@ -35,13 +35,17 @@ class OutgoingWebhookSerializer(serializers.ModelSerializer):
 
     def validate_endpoint_url(self, value):
         parsed = urlsplit(value)
+        try:
+            port = parsed.port
+        except ValueError as error:
+            raise serializers.ValidationError("Webhook URL contains an invalid port.") from error
         if (
             parsed.scheme != "https"
             or not parsed.hostname
             or parsed.username
             or parsed.password
             or parsed.fragment
-            or parsed.port not in (None, 443)
+            or port not in (None, 443)
         ):
             raise serializers.ValidationError(
                 "Webhook destinations must use HTTPS on port 443 without credentials or fragments."

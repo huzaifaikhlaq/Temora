@@ -11,7 +11,8 @@ import { MetricCard, Panel, PanelTitle } from "@/components/shared/dashboard-ui"
 import { issueApi, type Issue } from "@/features/issues/api/client";
 import { projectApi, type Project } from "@/features/projects/api/client";
 import { sprintApi, type Sprint } from "@/features/sprints/lib/api";
-import { workspaceApi, type WorkspaceMember } from "@/features/workspace/api/client";
+import { workspaceApi } from "@/features/workspace/api/client";
+import type { WorkspaceMember } from "@/features/workspace/types";
 import { useWorkspaceScope } from "@/features/workspace/hooks/workspace-scope";
 
 const field =
@@ -49,40 +50,41 @@ export function ReportsPage() {
 
   useEffect(() => {
     let current = true;
-    if (!workspaceId) {
-      setLoading(false);
-      return () => {
-        current = false;
-      };
-    }
-    setLoading(true);
-    setError("");
-    Promise.all([projectApi.list(workspaceId), workspaceApi.members(workspaceId)])
-      .then(async ([projects, members]) => {
-        const activeProjects = projects.filter((project) => !project.archived_at);
-        const perProject = await Promise.all(
-          activeProjects.map(async (project) => {
-            const [issues, sprints] = await Promise.all([
-              issueApi.list(workspaceId, project.id),
-              sprintApi<Sprint[]>(`workspaces/${workspaceId}/projects/${project.id}/sprints`),
-            ]);
-            return { issues, sprints };
-          }),
-        );
-        if (!current) return;
-        setData({
-          projects: activeProjects,
-          members,
-          issues: perProject.flatMap((item) => item.issues),
-          sprints: perProject.flatMap((item) => item.sprints),
+    queueMicrotask(() => {
+      if (!current) return;
+      if (!workspaceId) {
+        setLoading(false);
+        return;
+      }
+      setLoading(true);
+      setError("");
+      Promise.all([projectApi.list(workspaceId), workspaceApi.members(workspaceId)])
+        .then(async ([projects, members]) => {
+          const activeProjects = projects.filter((project) => !project.archived_at);
+          const perProject = await Promise.all(
+            activeProjects.map(async (project) => {
+              const [issues, sprints] = await Promise.all([
+                issueApi.list(workspaceId, project.id),
+                sprintApi<Sprint[]>(`workspaces/${workspaceId}/projects/${project.id}/sprints`),
+              ]);
+              return { issues, sprints };
+            }),
+          );
+          if (!current) return;
+          setData({
+            projects: activeProjects,
+            members,
+            issues: perProject.flatMap((item) => item.issues),
+            sprints: perProject.flatMap((item) => item.sprints),
+          });
+        })
+        .catch((cause: unknown) => {
+          if (current) setError(cause instanceof Error ? cause.message : "Unable to load workspace reports.");
+        })
+        .finally(() => {
+          if (current) setLoading(false);
         });
-      })
-      .catch((cause: unknown) => {
-        if (current) setError(cause instanceof Error ? cause.message : "Unable to load workspace reports.");
-      })
-      .finally(() => {
-        if (current) setLoading(false);
-      });
+    });
     return () => {
       current = false;
     };

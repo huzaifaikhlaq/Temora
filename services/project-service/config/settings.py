@@ -74,6 +74,14 @@ WORKSPACE_API_URL = required(
 SERVICE_ID = "project-service"
 
 INTERNAL_SERVICE_KEY = required("INTERNAL_SERVICE_KEY")
+PROJECT_EVENTS_REDIS_URL = os.getenv(
+    "PROJECT_EVENTS_REDIS_URL",
+    "redis://redis:6379/0",
+)
+PROJECT_EVENTS_STREAM = os.getenv(
+    "PROJECT_EVENTS_STREAM",
+    "temora:events:projects",
+)
 
 USE_TZ = True
 TIME_ZONE = "UTC"

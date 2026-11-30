@@ -99,7 +99,7 @@ function BillingContent({
   }, [workspaceId]);
 
   useEffect(() => {
-    void load();
+    queueMicrotask(() => void load());
 
     // Payment completion is asynchronous.
     // Refresh from the backend rather than trusting

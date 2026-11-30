@@ -1,4 +1,5 @@
 import secrets
+import uuid
 
 from django.db import transaction
 from django.shortcuts import get_object_or_404
@@ -35,6 +36,10 @@ class WorkspaceAuditLogs(APIView):
         action = request.query_params.get("action")
         resource_type = request.query_params.get("resource_type")
         if project_id:
+            try:
+                project_id = uuid.UUID(project_id)
+            except ValueError as error:
+                raise ValidationError({"project_id": "Must be a valid project UUID."}) from error
             logs = logs.filter(project_id=project_id)
         if action:
             if len(action) > 100:

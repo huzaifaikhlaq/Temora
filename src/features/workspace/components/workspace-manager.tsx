@@ -74,7 +74,7 @@ export function WorkspaceManager() {
     }, []);
 
     useEffect(() => {
-        void load();
+        queueMicrotask(() => void load());
     }, [load]);
 
     async function execute(operation: () => Promise<unknown>) {

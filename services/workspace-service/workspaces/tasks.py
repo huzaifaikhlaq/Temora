@@ -318,6 +318,121 @@ def recover_webhook_deliveries():
         deliver_webhook.delay(str(delivery_id))
 
 
+@shared_task(name="workspaces.process_project_events")
+def process_project_events():
+    client = redis.Redis.from_url(
+        settings.ISSUE_EVENTS_REDIS_URL,
+        decode_responses=True,
+        socket_connect_timeout=3,
+        socket_timeout=3,
+    )
+    stream = settings.PROJECT_EVENTS_STREAM
+    group = settings.PROJECT_AUDIT_CONSUMER_GROUP
+    consumer = settings.PROJECT_AUDIT_CONSUMER_NAME
+    try:
+        try:
+            client.xgroup_create(stream, group, id="0", mkstream=True)
+        except redis.ResponseError as error:
+            if "BUSYGROUP" not in str(error):
+                raise
+        pending = client.xreadgroup(group, consumer, {stream: "0"}, count=50)
+        fresh = client.xreadgroup(group, consumer, {stream: ">"}, count=50, block=1)
+        for stream_name, entries in pending + fresh:
+            for stream_id, fields in entries:
+                try:
+                    event_id = uuid.UUID(fields["event_id"])
+                    payload = json.loads(fields["payload"])
+                    workspace_id = uuid.UUID(payload["workspace_id"])
+                    project_id = uuid.UUID(payload["project_id"])
+                    actor_id = uuid.UUID(payload["actor_id"])
+                    if fields["event_type"] not in {"project.created", "project.updated"}:
+                        client.xack(stream_name, group, stream_id)
+                        continue
+                    workspace = Workspace.objects.filter(pk=workspace_id).first()
+                    if workspace is None:
+                        client.xack(stream_name, group, stream_id)
+                        continue
+                    AuditLog.objects.get_or_create(
+                        source_event_id=event_id,
+                        defaults={
+                            "workspace": workspace,
+                            "project_id": project_id,
+                            "actor_id": actor_id,
+                            "action": fields["event_type"],
+                            "resource_type": "project",
+                            "resource_id": str(project_id),
+                            "previous_values": payload.get("previous", {}),
+                            "new_values": payload.get("new", {}),
+                        },
+                    )
+                    client.xack(stream_name, group, stream_id)
+                except (ValueError, KeyError, TypeError):
+                    logger.exception("Malformed project event was discarded.")
+                    client.xack(stream_name, group, stream_id)
+                except Exception:
+                    logger.exception("Project audit event processing failed; leaving it pending.")
+                    raise
+    finally:
+        client.close()
+
+
+@shared_task(name="workspaces.process_billing_events")
+def process_billing_events():
+    client = redis.Redis.from_url(
+        settings.BILLING_EVENTS_REDIS_URL,
+        decode_responses=True,
+        socket_connect_timeout=3,
+        socket_timeout=3,
+    )
+    stream = settings.BILLING_EVENTS_STREAM
+    group = settings.BILLING_AUDIT_CONSUMER_GROUP
+    consumer = settings.BILLING_AUDIT_CONSUMER_NAME
+    try:
+        try:
+            client.xgroup_create(stream, group, id="0", mkstream=True)
+        except redis.ResponseError as error:
+            if "BUSYGROUP" not in str(error):
+                raise
+        pending = client.xreadgroup(group, consumer, {stream: "0"}, count=50)
+        fresh = client.xreadgroup(group, consumer, {stream: ">"}, count=50, block=1)
+        for stream_name, entries in pending + fresh:
+            for stream_id, fields in entries:
+                try:
+                    event_id = uuid.UUID(fields["event_id"])
+                    payload = json.loads(fields["payload"])
+                    workspace_id = uuid.UUID(payload["workspace_id"])
+                    subscription_id = uuid.UUID(payload["subscription_id"])
+                    if fields["event_type"] != "billing.subscription.updated":
+                        client.xack(stream_name, group, stream_id)
+                        continue
+                    workspace = Workspace.objects.filter(pk=workspace_id).first()
+                    if workspace is None:
+                        client.xack(stream_name, group, stream_id)
+                        continue
+                    actor_id = payload.get("actor_id")
+                    AuditLog.objects.get_or_create(
+                        source_event_id=event_id,
+                        defaults={
+                            "workspace": workspace,
+                            "actor_id": uuid.UUID(actor_id) if actor_id else uuid.UUID(int=0),
+                            "action": fields["event_type"],
+                            "resource_type": "subscription",
+                            "resource_id": str(subscription_id),
+                            "previous_values": payload.get("previous", {}),
+                            "new_values": payload.get("new", {}),
+                        },
+                    )
+                    client.xack(stream_name, group, stream_id)
+                except (ValueError, KeyError, TypeError):
+                    logger.exception("Malformed billing event was discarded.")
+                    client.xack(stream_name, group, stream_id)
+                except Exception:
+                    logger.exception("Billing audit event processing failed; leaving it pending.")
+                    raise
+    finally:
+        client.close()
+
+
 @shared_task(bind=True, max_retries=5)
 def deliver_invitation_email(self, invitation_id, raw_token):
     invitation = Invitation.objects.select_related("workspace").get(

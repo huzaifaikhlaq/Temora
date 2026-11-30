@@ -9,7 +9,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Project
+from .models import Project, ProjectEvent
 from .permissions import require_workspace_access
 from .serializers import (
     ProjectSerializer,
@@ -110,6 +110,7 @@ class ProjectDetail(APIView):
         project = update_project(
             project,
             serializer.validated_data,
+            request.user.id,
         )
 
         return Response(
@@ -139,6 +140,16 @@ class ProjectArchive(APIView):
                 project.save(
                     update_fields=["archived_at", "updated_at"]
                 )
+                ProjectEvent.objects.create(
+                    event_type="project.updated",
+                    payload={
+                        "workspace_id": str(project.workspace_id),
+                        "project_id": str(project.id),
+                        "actor_id": str(request.user.id),
+                        "previous": {"archived": False},
+                        "new": {"archived": True},
+                    },
+                )
 
         return Response(
             ProjectSerializer(project).data
@@ -166,6 +177,16 @@ class ProjectRestore(APIView):
                 project.archived_at = None
                 project.save(
                     update_fields=["archived_at", "updated_at"]
+                )
+                ProjectEvent.objects.create(
+                    event_type="project.updated",
+                    payload={
+                        "workspace_id": str(project.workspace_id),
+                        "project_id": str(project.id),
+                        "actor_id": str(request.user.id),
+                        "previous": {"archived": True},
+                        "new": {"archived": False},
+                    },
                 )
 
         return Response(

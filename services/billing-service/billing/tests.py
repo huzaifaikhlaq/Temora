@@ -18,6 +18,7 @@ from .models import (
     Subscription,
     CheckoutAttempt,
     Payment,
+    BillingAuditEvent,
     WebhookEvent,
 )
 
@@ -27,9 +28,12 @@ from .entitlements import (
 )
 
 from .services import (
+    apply_provider_subscription,
     start_checkout,
     sync_provider_transaction,
 )
+from .tasks import publish_subscription_audit_events
+from . import stripe as stripe_client
 
 
 class BillingTests(TestCase):
@@ -102,6 +106,47 @@ class BillingTests(TestCase):
             data["limits"]["max_projects"],
             3,
         )
+
+    def test_subscription_changes_create_a_deduplicated_audit_outbox_event(self):
+        subscription = get_subscription(self.workspace_id)
+        subscription.provider_subscription_id = "sub_test123"
+        subscription.save(update_fields=["provider_subscription_id"])
+        now = timezone.now()
+        provider_data = {
+            "id": "sub_test123",
+            "status": "active",
+            "customer": "cus_test123",
+            "items": {"data": [{"price": {"id": "pri_testpro"}, "quantity": 1}]},
+            "current_period_start": int(now.timestamp()),
+            "current_period_end": int((now + timedelta(days=30)).timestamp()),
+            "cancel_at_period_end": False,
+            "canceled_at": None,
+        }
+
+        apply_provider_subscription(subscription, provider_data, actor_id=self.user_id)
+        apply_provider_subscription(subscription, provider_data, actor_id=self.user_id)
+
+        event = BillingAuditEvent.objects.get()
+        self.assertEqual(event.workspace_id, self.workspace_id)
+        self.assertEqual(event.event_type, "billing.subscription.updated")
+        self.assertEqual(event.payload["actor_id"], str(self.user_id))
+        self.assertEqual(event.payload["previous"]["plan"], "free")
+        self.assertEqual(event.payload["new"]["plan"], "pro")
+
+    @patch("billing.tasks.redis.Redis.from_url")
+    def test_subscription_audit_outbox_publishes_to_redis(self, redis_from_url):
+        event = BillingAuditEvent.objects.create(
+            workspace_id=self.workspace_id,
+            event_type="billing.subscription.updated",
+            payload={"workspace_id": str(self.workspace_id)},
+        )
+        redis_client = redis_from_url.return_value
+
+        publish_subscription_audit_events()
+
+        redis_client.xadd.assert_called_once()
+        event.refresh_from_db()
+        self.assertIsNotNone(event.published_at)
 
     def test_expired_subscription_uses_free_plan(self):
 
@@ -361,3 +406,38 @@ class BillingTests(TestCase):
             ).count(),
             1,
         )
+
+
+@override_settings(
+    STRIPE_SECRET_KEY="sk_test_mock_only",
+    STRIPE_API_URL="https://api.stripe.com",
+    STRIPE_CHECKOUT_SUCCESS_URL="https://temora.test/billing/success",
+    STRIPE_CHECKOUT_CANCEL_URL="https://temora.test/billing/cancel",
+)
+class StripeTransportTests(TestCase):
+    @patch("billing.stripe.requests.request")
+    def test_checkout_uses_mocked_stripe_http_request(self, mocked_request):
+        mocked_request.return_value.status_code = 200
+        mocked_request.return_value.ok = True
+        mocked_request.return_value.json.return_value = {
+            "id": "cs_test_mock123",
+            "url": "https://checkout.stripe.com/c/pay/cs_test_mock123",
+        }
+        attempt = SimpleNamespace(
+            id=uuid.uuid4(),
+            expected_price_id="price_test_pro",
+            subscription=SimpleNamespace(
+                workspace_id=uuid.uuid4(),
+                provider_customer_id=None,
+            ),
+        )
+
+        result = stripe_client.create_checkout(attempt)
+
+        self.assertEqual(result["id"], "cs_test_mock123")
+        kwargs = mocked_request.call_args.kwargs
+        self.assertEqual(kwargs["method"], "POST")
+        self.assertEqual(kwargs["url"], "https://api.stripe.com/v1/checkout/sessions")
+        self.assertEqual(kwargs["headers"]["Authorization"], "Bearer sk_test_mock_only")
+        self.assertEqual(kwargs["headers"]["Idempotency-Key"], f"temora-checkout-{attempt.id}")
+        self.assertEqual(kwargs["data"]["line_items[0][price]"], "price_test_pro")

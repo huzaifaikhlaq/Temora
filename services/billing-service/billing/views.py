@@ -148,6 +148,7 @@ class SubscriptionCancel(APIView):
 
         subscription = schedule_cancellation(
             workspace_id,
+            actor_id=request.user.id,
         )
 
         return Response(
@@ -170,6 +171,7 @@ class SubscriptionResume(APIView):
 
         subscription = remove_scheduled_cancellation(
             workspace_id,
+            actor_id=request.user.id,
         )
 
         return Response(

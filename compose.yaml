@@ -214,6 +214,22 @@ services:
       workspace:
         condition: service_healthy
 
+  project-event-publisher:
+    build:
+      context: ./services/project-service
+    image: ${TEMORA_IMAGE_PREFIX:-temora}/project-service:${TEMORA_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    command: python manage.py publish_project_events
+    env_file:
+      - ./services/project-service/.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      project:
+        condition: service_healthy
+
   issue:
     build:
       context: ./services/issue-service

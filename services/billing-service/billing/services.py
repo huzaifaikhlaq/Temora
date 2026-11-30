@@ -5,7 +5,13 @@ from django.utils import timezone
 
 from rest_framework.exceptions import APIException, ValidationError
 
-from .models import Plan, Subscription, CheckoutAttempt, Payment
+from .models import (
+    BillingAuditEvent,
+    Plan,
+    Subscription,
+    CheckoutAttempt,
+    Payment,
+)
 from .entitlements import get_subscription
 from . import stripe
 
@@ -111,7 +117,7 @@ def start_checkout(workspace_id, user_id, plan_code):
     return attempt
 
 
-def apply_provider_subscription(subscription, data):
+def apply_provider_subscription(subscription, data, actor_id=None):
 
     provider_id = stripe.validate_id(
         data["id"],
@@ -146,6 +152,22 @@ def apply_provider_subscription(subscription, data):
     period_start = data.get("current_period_start")
     period_end = data.get("current_period_end")
 
+    previous = {
+        "plan": subscription.plan.code,
+        "status": subscription.status,
+        "cancel_at_period_end": subscription.cancel_at_period_end,
+        "current_period_start": (
+            subscription.current_period_start.isoformat()
+            if subscription.current_period_start
+            else None
+        ),
+        "current_period_end": (
+            subscription.current_period_end.isoformat()
+            if subscription.current_period_end
+            else None
+        ),
+    }
+
     subscription.plan = plan
 
     subscription.status = provider_status
@@ -178,6 +200,34 @@ def apply_provider_subscription(subscription, data):
     )
 
     subscription.save()
+
+    new_values = {
+        "plan": subscription.plan.code,
+        "status": subscription.status,
+        "cancel_at_period_end": subscription.cancel_at_period_end,
+        "current_period_start": (
+            subscription.current_period_start.isoformat()
+            if subscription.current_period_start
+            else None
+        ),
+        "current_period_end": (
+            subscription.current_period_end.isoformat()
+            if subscription.current_period_end
+            else None
+        ),
+    }
+    if previous != new_values:
+        BillingAuditEvent.objects.create(
+            workspace_id=subscription.workspace_id,
+            event_type="billing.subscription.updated",
+            payload={
+                "workspace_id": str(subscription.workspace_id),
+                "subscription_id": str(subscription.id),
+                "actor_id": str(actor_id) if actor_id else None,
+                "previous": previous,
+                "new": new_values,
+            },
+        )
 
     return subscription
 
@@ -226,6 +276,8 @@ def sync_provider_transaction(transaction_id):
     if isinstance(provider_subscription_id, dict):
         provider_subscription_id = provider_subscription_id.get("id")
 
+    audit_actor_id = attempt.created_by if attempt is not None else None
+
     if attempt is not None:
         local_subscription_id = attempt.subscription_id
 
@@ -241,6 +293,7 @@ def sync_provider_transaction(transaction_id):
             )
 
         local_subscription_id = previous_checkout.subscription_id
+        audit_actor_id = previous_checkout.created_by
 
     with transaction.atomic():
 
@@ -318,6 +371,7 @@ def sync_provider_transaction(transaction_id):
                 apply_provider_subscription(
                     subscription,
                     subscription_data,
+                    actor_id=audit_actor_id,
                 )
 
                 attempt.provider_subscription_id = (
@@ -343,6 +397,7 @@ def sync_provider_transaction(transaction_id):
             apply_provider_subscription(
                 subscription,
                 current_data,
+                actor_id=audit_actor_id,
             )
 
 
@@ -397,7 +452,7 @@ def sync_provider_invoice(invoice_id):
         )
 
 
-def schedule_cancellation(workspace_id):
+def schedule_cancellation(workspace_id, actor_id=None):
 
     row = get_subscription(workspace_id)
 
@@ -430,10 +485,14 @@ def schedule_cancellation(workspace_id):
             subscription.provider_subscription_id,
         )
 
-        return apply_provider_subscription(subscription, data)
+        return apply_provider_subscription(
+            subscription,
+            data,
+            actor_id=actor_id,
+        )
 
 
-def remove_scheduled_cancellation(workspace_id):
+def remove_scheduled_cancellation(workspace_id, actor_id=None):
 
     row = get_subscription(workspace_id)
 
@@ -464,7 +523,11 @@ def remove_scheduled_cancellation(workspace_id):
             subscription.provider_subscription_id,
         )
 
-        return apply_provider_subscription(subscription, data)
+        return apply_provider_subscription(
+            subscription,
+            data,
+            actor_id=actor_id,
+        )
 
 
 def abandon_checkout(workspace_id):

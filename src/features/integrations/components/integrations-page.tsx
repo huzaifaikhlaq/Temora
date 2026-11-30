@@ -46,25 +46,26 @@ export function IntegrationsPage() {
 
   useEffect(() => {
     let current = true;
-    if (!workspaceId) {
-      setLoading(false);
-      return () => {
-        current = false;
-      };
-    }
-    setLoading(true);
-    setError("");
-    workspaceApi
-      .webhooks(workspaceId)
-      .then((data) => {
-        if (current) setWebhooks(data);
-      })
-      .catch((cause: unknown) => {
-        if (current) setError(cause instanceof Error ? cause.message : "Unable to load webhooks.");
-      })
-      .finally(() => {
-        if (current) setLoading(false);
-      });
+    queueMicrotask(() => {
+      if (!current) return;
+      if (!workspaceId) {
+        setLoading(false);
+        return;
+      }
+      setLoading(true);
+      setError("");
+      workspaceApi
+        .webhooks(workspaceId)
+        .then((data) => {
+          if (current) setWebhooks(data);
+        })
+        .catch((cause: unknown) => {
+          if (current) setError(cause instanceof Error ? cause.message : "Unable to load webhooks.");
+        })
+        .finally(() => {
+          if (current) setLoading(false);
+        });
+    });
     return () => {
       current = false;
     };

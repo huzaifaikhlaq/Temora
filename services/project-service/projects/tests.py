@@ -9,7 +9,7 @@ from django.test import TestCase
 from rest_framework.exceptions import NotFound
 from rest_framework.test import APIClient
 
-from .models import Board, Project
+from .models import Board, Project, ProjectEvent
 
 class ProjectAPITests(TestCase):
 
@@ -91,6 +91,8 @@ class ProjectAPITests(TestCase):
             self.user_id,
         )
         self.assertTrue(Board.objects.filter(project=project, is_default=True).exists())
+        event = ProjectEvent.objects.get(event_type="project.created")
+        self.assertEqual(event.payload["project_id"], str(project.id))
 
     def test_default_board_is_created_for_existing_project_on_read(self):
         project = self.make_project()
@@ -203,6 +205,9 @@ class ProjectAPITests(TestCase):
             project.name,
             "Updated Project",
         )
+        event = ProjectEvent.objects.get(event_type="project.updated")
+        self.assertEqual(event.payload["previous"]["name"], "Temora Platform")
+        self.assertEqual(event.payload["new"]["name"], "Updated Project")
 
     def test_invalid_progress_is_rejected(self):
         project = self.make_project()

@@ -142,7 +142,7 @@ export function ProjectsDirectory({
   }, []);
 
   useEffect(() => {
-    void load();
+    queueMicrotask(() => void load());
   }, [load]);
 
   const refreshProjects = async (workspaceId: string) => {

@@ -43,29 +43,30 @@ export function AuditPreview() {
 
   useEffect(() => {
     let current = true;
-    if (!workspaceId) {
-      setLoading(false);
-      return () => {
-        current = false;
-      };
-    }
-    setLoading(true);
-    setError("");
-    const params = new URLSearchParams({ limit: "50", offset: String(offset) });
-    if (category !== "all") params.set("resource_type", category);
-    workspaceApi
-      .audit(workspaceId, params.toString())
-      .then((page) => {
-        if (!current) return;
-        setEvents((currentEvents) => (offset === 0 ? page.results : [...currentEvents, ...page.results]));
-        setTotal(page.count);
-      })
-      .catch((cause: unknown) => {
-        if (current) setError(cause instanceof Error ? cause.message : "Unable to load audit records.");
-      })
-      .finally(() => {
-        if (current) setLoading(false);
-      });
+    queueMicrotask(() => {
+      if (!current) return;
+      if (!workspaceId) {
+        setLoading(false);
+        return;
+      }
+      setLoading(true);
+      setError("");
+      const params = new URLSearchParams({ limit: "50", offset: String(offset) });
+      if (category !== "all") params.set("resource_type", category);
+      workspaceApi
+        .audit(workspaceId, params.toString())
+        .then((page) => {
+          if (!current) return;
+          setEvents((currentEvents) => (offset === 0 ? page.results : [...currentEvents, ...page.results]));
+          setTotal(page.count);
+        })
+        .catch((cause: unknown) => {
+          if (current) setError(cause instanceof Error ? cause.message : "Unable to load audit records.");
+        })
+        .finally(() => {
+          if (current) setLoading(false);
+        });
+    });
     return () => {
       current = false;
     };

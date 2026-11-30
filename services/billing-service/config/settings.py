@@ -121,6 +121,14 @@ STRIPE_TEAM_PRICE_ID = os.getenv(
 )
 
 CELERY_BROKER_URL = required("CELERY_BROKER_URL")
+BILLING_EVENTS_REDIS_URL = os.getenv(
+    "BILLING_EVENTS_REDIS_URL",
+    CELERY_BROKER_URL,
+)
+BILLING_EVENTS_STREAM = os.getenv(
+    "BILLING_EVENTS_STREAM",
+    "temora:events:billing",
+)
 
 CELERY_TASK_DEFAULT_QUEUE = "billing"
 
@@ -135,6 +143,10 @@ CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 CELERY_TIMEZONE = "UTC"
 
 CELERY_BEAT_SCHEDULE = {
+    "publish-billing-audit-events": {
+        "task": "billing.tasks.publish_subscription_audit_events",
+        "schedule": 5.0,
+    },
     "recover-billing-webhooks": {
         "task": "billing.tasks.recover_webhooks",
         "schedule": 30.0,

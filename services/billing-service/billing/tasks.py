@@ -1,14 +1,22 @@
 
+import json
 import logging
 
 from datetime import timedelta
 
 from celery import shared_task
+import redis
 
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from .models import WebhookEvent, Subscription, CheckoutAttempt
+from .models import (
+    BillingAuditEvent,
+    WebhookEvent,
+    Subscription,
+    CheckoutAttempt,
+)
 
 from .services import (
     sync_provider_invoice,
@@ -18,6 +26,44 @@ from .services import (
 
 
 logger = logging.getLogger(__name__)
+
+
+@shared_task
+def publish_subscription_audit_events():
+    client = redis.Redis.from_url(
+        settings.BILLING_EVENTS_REDIS_URL,
+        decode_responses=True,
+        socket_connect_timeout=3,
+        socket_timeout=3,
+    )
+    try:
+        event_ids = list(
+            BillingAuditEvent.objects.filter(published_at__isnull=True)
+            .order_by("created_at", "id")
+            .values_list("id", flat=True)[:100]
+        )
+        for event_id in event_ids:
+            with transaction.atomic():
+                event = (
+                    BillingAuditEvent.objects.select_for_update(skip_locked=True)
+                    .filter(pk=event_id, published_at__isnull=True)
+                    .first()
+                )
+                if event is None:
+                    continue
+                client.xadd(
+                    settings.BILLING_EVENTS_STREAM,
+                    {
+                        "event_id": str(event.id),
+                        "event_type": event.event_type,
+                        "occurred_at": event.created_at.isoformat(),
+                        "payload": json.dumps(event.payload),
+                    },
+                )
+                event.published_at = timezone.now()
+                event.save(update_fields=["published_at"])
+    finally:
+        client.close()
 
 
 @shared_task

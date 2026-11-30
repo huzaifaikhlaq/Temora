@@ -104,3 +104,20 @@ class Board(models.Model):
 
     def __str__(self):
         return f"{self.project.key} · {self.name}"
+
+
+class ProjectEvent(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    event_type = models.CharField(max_length=100, db_index=True)
+    payload = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+    published_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        indexes = [
+            models.Index(
+                fields=["published_at", "created_at"],
+                name="project_event_pending_idx",
+            ),
+        ]
