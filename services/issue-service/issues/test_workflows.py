@@ -3,6 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.test import TestCase
+from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIClient
 
 from .models import Issue, IssueWorkflow, WorkflowStatus, WorkflowTransition
@@ -52,7 +53,7 @@ class WorkflowServiceTests(TestCase):
 
     def test_transition_not_in_workflow_is_rejected(self):
         WorkflowTransition.objects.filter(source=self.todo, target=self.done).delete()
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValidationError):
             status_for_issue(
                 self.workspace_id,
                 self.project_id,

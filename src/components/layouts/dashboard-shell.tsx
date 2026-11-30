@@ -10,6 +10,7 @@ import { LogoutButton } from "@/features/authentication/components/logout-button
 import type { AuthUser } from "@/features/authentication/lib/auth-client";
 import type { Workspace } from "@/features/workspace/types";
 import { projectApi, type Project as ApiProject } from "@/features/projects/api/client";
+import { notificationApi } from "@/features/notifications/api/client";
 
 const groups: {
   label: string;
@@ -56,6 +57,7 @@ function DashboardShellContent({ children, user, workspaces, activeWorkspace }: 
   const pathname = usePathname();
   const router = useRouter();
   const [apiProjects, setApiProjects] = useState<ApiProject[]>([]);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
   const [workspaceError, setWorkspaceError] = useState("");
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
@@ -75,6 +77,16 @@ function DashboardShellContent({ children, user, workspaces, activeWorkspace }: 
     return () => {
       active = false;
     };
+  }, [activeWorkspaceId]);
+
+  useEffect(() => {
+    let active = true;
+    const load = () => notificationApi.unreadCount(activeWorkspaceId)
+      .then((count) => { if (active) setUnreadNotifications(count); })
+      .catch(() => { if (active) setUnreadNotifications(0); });
+    void load();
+    const timer = window.setInterval(load, 30_000);
+    return () => { active = false; window.clearInterval(timer); };
   }, [activeWorkspaceId]);
 
   const listedProjects = apiProjects
@@ -311,6 +323,11 @@ function DashboardShellContent({ children, user, workspaces, activeWorkspace }: 
                         <Icon name={link.icon} size={18} />
                       )}
                       <span className="truncate">{link.label}</span>
+                      {link.href === "/inbox" && unreadNotifications > 0 && (
+                        <span aria-label={`${unreadNotifications} unread notifications`} className={`ml-auto rounded-full px-1.5 py-0.5 font-mono text-[11px] ${active ? "bg-white/20 text-white" : "bg-accent/10 text-accent"}`}>
+                          {unreadNotifications > 99 ? "99+" : unreadNotifications}
+                        </span>
+                      )}
                       {"count" in link && link.count && (
                         <span
                           className={`ml-auto rounded-full px-1.5 py-0.5 font-mono text-[11px] ${active ? "bg-white/20 text-white" : "bg-surface-high text-muted"}`}
@@ -417,6 +434,7 @@ function DashboardShellContent({ children, user, workspaces, activeWorkspace }: 
               className="relative rounded p-1 text-muted hover:bg-surface-low"
             >
               <Icon name="notifications" />
+              {unreadNotifications > 0 && <span className="absolute -right-1 -top-1 grid min-h-4 min-w-4 place-items-center rounded-full bg-red px-1 text-[9px] font-bold text-white" aria-hidden="true">{unreadNotifications > 99 ? "99+" : unreadNotifications}</span>}
             </Link>
             <button
               aria-label="Help"

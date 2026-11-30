@@ -1,5 +1,43 @@
 import type { Workspace, WorkspaceMember, WorkspaceInvitation, WorkspaceRole } from "../types";
 
+export interface WorkspaceWebhook {
+  id: string;
+  endpoint_url: string;
+  subscribed_events: string[];
+  enabled: boolean;
+  created_at: string;
+  updated_at: string;
+  delivery_summary: null | {
+    status: "pending" | "delivering" | "delivered" | "failed";
+    response_status: number | null;
+    created_at: string;
+  };
+}
+
+export interface WorkspaceWebhookCreate extends WorkspaceWebhook {
+  signing_secret: string;
+}
+
+export interface AuditRecord {
+  id: string;
+  workspace_id: string;
+  project_id: string | null;
+  actor_id: string;
+  action: string;
+  resource_type: string;
+  resource_id: string;
+  previous_values: Record<string, unknown>;
+  new_values: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface AuditPage {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: AuditRecord[];
+}
+
 const BASE = "/api/workspace";
 
 async function request<T>(path: string, method = "GET", data?: unknown): Promise<T> {
@@ -62,4 +100,18 @@ export const workspaceApi = {
   selected: () => request<{ workspace_id: string | null }>("selection"),
 
   leave: (id: string) => request<void>(`workspaces/${id}/leave`, "POST", {}),
+
+  audit: (id: string, query = "") =>
+    request<AuditPage>(`workspaces/${id}/audit${query ? `?${query}` : ""}`),
+
+  webhooks: (id: string) => request<WorkspaceWebhook[]>(`workspaces/${id}/webhooks`),
+
+  createWebhook: (id: string, data: Pick<WorkspaceWebhook, "endpoint_url" | "subscribed_events">) =>
+    request<WorkspaceWebhookCreate>(`workspaces/${id}/webhooks`, "POST", data),
+
+  updateWebhook: (workspaceId: string, webhookId: string, data: Partial<Pick<WorkspaceWebhook, "endpoint_url" | "subscribed_events" | "enabled">>) =>
+    request<WorkspaceWebhook>(`workspaces/${workspaceId}/webhooks/${webhookId}`, "PATCH", data),
+
+  deleteWebhook: (workspaceId: string, webhookId: string) =>
+    request<void>(`workspaces/${workspaceId}/webhooks/${webhookId}`, "DELETE"),
 };

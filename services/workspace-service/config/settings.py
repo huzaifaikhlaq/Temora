@@ -62,6 +62,27 @@ REST_FRAMEWORK = {
     ],
 }
 
+ISSUE_EVENTS_REDIS_URL = os.getenv(
+    "ISSUE_EVENTS_REDIS_URL",
+    "redis://redis:6379/0",
+)
+ISSUE_EVENTS_STREAM = os.getenv(
+    "ISSUE_EVENTS_STREAM",
+    "temora:events:issues",
+)
+WEBHOOK_CONSUMER_GROUP = os.getenv("WEBHOOK_CONSUMER_GROUP", "workspace-webhooks")
+WEBHOOK_CONSUMER_NAME = os.getenv("WEBHOOK_CONSUMER_NAME", "workspace-webhook-worker")
+CELERY_BEAT_SCHEDULE = {
+    "process-issue-events-for-audit-and-webhooks": {
+        "task": "workspaces.process_issue_events",
+        "schedule": 5.0,
+    },
+    "recover-pending-webhook-deliveries": {
+        "task": "workspaces.recover_webhook_deliveries",
+        "schedule": 60.0,
+    },
+}
+
 IDENTITY_API_URL = required("IDENTITY_API_URL").rstrip("/")
 SERVICE_ID = "workspace-service"
 INTERNAL_SERVICE_KEY = required("INTERNAL_SERVICE_KEY")

@@ -128,7 +128,13 @@ export function ProjectBoardPage({ projectId }: { projectId: string }) {
     setWorkflowBusy(true);
     setError("");
     try {
-      await issueApi.updateWorkflowStatus(workspaceId, projectId, status.id, status);
+      await issueApi.updateWorkflowStatus(workspaceId, projectId, status.id, {
+        name: status.name,
+        category: status.category,
+        position: status.position,
+        is_initial: status.is_initial,
+        allowed_next_status_ids: status.allowed_next_status_ids,
+      });
       await refreshWorkflow();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not save workflow status");
@@ -270,6 +276,7 @@ export function ProjectBoardPage({ projectId }: { projectId: string }) {
               <button
                 type="button"
                 aria-expanded={workflowOpen}
+                aria-controls="workflow-settings-panel"
                 onClick={() => setWorkflowOpen((open) => !open)}
                 className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-white px-3 text-xs font-semibold text-foreground hover:bg-surface-low focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
@@ -352,19 +359,21 @@ export function ProjectBoardPage({ projectId }: { projectId: string }) {
       </section>
 
       {workflowOpen && workflow?.can_manage && (
-        <section aria-labelledby="workflow-settings-heading" className="mx-4 mt-4 rounded-xl border border-border/50 bg-white p-4 shadow-sm sm:mx-6 lg:mx-8">
+        <section id="workflow-settings-panel" aria-labelledby="workflow-settings-heading" className="mx-4 mt-4 rounded-xl border border-border/50 bg-white p-4 shadow-sm sm:mx-6 lg:mx-8">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 id="workflow-settings-heading" className="font-semibold">Project workflow</h2>
               <p className="mt-1 text-xs text-muted">Statuses keep a canonical category so sprint and report totals continue to work.</p>
             </div>
-            <form onSubmit={(event) => void createWorkflowStatus(event)} className="flex flex-wrap gap-2">
-              <label className="sr-only" htmlFor="new-workflow-status">New status name</label>
-              <input id="new-workflow-status" required minLength={2} maxLength={80} value={newStatusName} onChange={(event) => setNewStatusName(event.target.value)} placeholder="New status" className="h-9 w-36 rounded-lg border border-border px-3 text-sm" />
-              <label className="sr-only" htmlFor="new-workflow-category">Canonical category</label>
-              <select id="new-workflow-category" value={newStatusCategory} onChange={(event) => setNewStatusCategory(event.target.value as IssueStatus)} className="h-9 rounded-lg border border-border bg-white px-2 text-sm">
-                {(["backlog", "to_do", "in_progress", "in_review", "done"] as IssueStatus[]).map((category) => <option key={category} value={category}>{category.replaceAll("_", " ")}</option>)}
-              </select>
+            <form action={`/api/issue/workspaces/${workspaceId}/projects/${projectId}/workflow/statuses/`} method="post" aria-label="Add workflow status" onSubmit={(event) => void createWorkflowStatus(event)} className="flex flex-wrap items-end gap-2">
+              <label htmlFor="new-workflow-status" className="text-xs font-medium text-muted">New status name
+                <input id="new-workflow-status" name="name" required minLength={2} maxLength={80} value={newStatusName} onChange={(event) => setNewStatusName(event.target.value)} placeholder="e.g. QA Testing" className="mt-1 h-9 w-36 rounded-lg border border-border px-3 text-sm text-foreground" />
+              </label>
+              <label htmlFor="new-workflow-category" className="text-xs font-medium text-muted">Canonical category
+                <select id="new-workflow-category" name="category" value={newStatusCategory} onChange={(event) => setNewStatusCategory(event.target.value as IssueStatus)} className="mt-1 h-9 rounded-lg border border-border bg-white px-2 text-sm text-foreground">
+                  {(["backlog", "to_do", "in_progress", "in_review", "done"] as IssueStatus[]).map((category) => <option key={category} value={category}>{category.replaceAll("_", " ")}</option>)}
+                </select>
+              </label>
               <button type="submit" disabled={workflowBusy} className="h-9 rounded-lg bg-accent px-3 text-xs font-semibold text-white disabled:opacity-50">Add status</button>
             </form>
           </div>
@@ -372,21 +381,29 @@ export function ProjectBoardPage({ projectId }: { projectId: string }) {
             {columns.map((column, index) => (
               <div key={column.id} className="grid gap-3 py-3 md:grid-cols-[minmax(9rem,1fr)_10rem_minmax(12rem,1.5fr)_auto] md:items-end">
                 <label className="text-xs font-medium text-muted">Status name
-                  <input value={column.name} maxLength={80} onChange={(event) => setColumns((items) => items.map((item) => item.id === column.id ? { ...item, name: event.target.value } : item))} className="mt-1 h-9 w-full rounded-lg border border-border px-3 text-sm text-foreground" />
+                  <input name={`name-${column.id}`} value={column.name} maxLength={80} onChange={(event) => setColumns((items) => items.map((item) => item.id === column.id ? { ...item, name: event.target.value } : item))} className="mt-1 h-9 w-full rounded-lg border border-border px-3 text-sm text-foreground" />
                 </label>
                 <label className="text-xs font-medium text-muted">Canonical category
-                  <select value={column.category} onChange={(event) => setColumns((items) => items.map((item) => item.id === column.id ? { ...item, category: event.target.value as IssueStatus } : item))} className="mt-1 h-9 w-full rounded-lg border border-border bg-white px-2 text-sm text-foreground">
+                  <select name={`category-${column.id}`} value={column.category} onChange={(event) => setColumns((items) => items.map((item) => item.id === column.id ? { ...item, category: event.target.value as IssueStatus } : item))} className="mt-1 h-9 w-full rounded-lg border border-border bg-white px-2 text-sm text-foreground">
                     {(["backlog", "to_do", "in_progress", "in_review", "done"] as IssueStatus[]).map((category) => <option key={category} value={category}>{category.replaceAll("_", " ")}</option>)}
                   </select>
                 </label>
-                <label className="text-xs font-medium text-muted">Allowed next statuses
-                  <select multiple size={3} value={column.allowed_next_status_ids} onChange={(event) => {
-                    const selected = Array.from(event.currentTarget.selectedOptions, (option) => option.value);
-                    setColumns((items) => items.map((item) => item.id === column.id ? { ...item, allowed_next_status_ids: selected } : item));
-                  }} className="mt-1 w-full rounded-lg border border-border bg-white px-2 py-1 text-sm text-foreground">
-                    {columns.filter((item) => item.id !== column.id).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-                  </select>
-                </label>
+                <fieldset className="min-w-0 text-xs font-medium text-muted">
+                  <legend>Allowed next statuses</legend>
+                  <div className="mt-1 flex max-h-24 flex-wrap gap-2 overflow-y-auto rounded-lg border border-border bg-white p-2">
+                    {columns.filter((item) => item.id !== column.id).map((item) => (
+                      <label key={item.id} className="inline-flex items-center gap-1.5 text-xs font-normal text-foreground">
+                        <input name={`transitions-${column.id}`} type="checkbox" value={item.id} checked={column.allowed_next_status_ids.includes(item.id)} onChange={(event) => setColumns((items) => items.map((status) => status.id === column.id ? {
+                          ...status,
+                          allowed_next_status_ids: event.target.checked
+                            ? [...status.allowed_next_status_ids, item.id]
+                            : status.allowed_next_status_ids.filter((id) => id !== item.id),
+                        } : status))} className="accent-accent" />
+                        {item.name}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
                 <div className="flex gap-1">
                   <button type="button" aria-label={`Move ${column.name} earlier`} disabled={workflowBusy || index === 0} onClick={() => setColumns((items) => {
                     const next = [...items];

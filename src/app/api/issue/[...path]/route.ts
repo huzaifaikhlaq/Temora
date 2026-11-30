@@ -141,25 +141,28 @@ async function forward(request: NextRequest, context: Context, method: Method) {
 
       body = form;
     } else {
-      if (request.headers.get("content-type")?.split(";")[0] !== "application/json") {
-        return failure("Expected JSON", 415);
+      const contentType = request.headers.get("content-type")?.split(";")[0];
+      if (contentType === "application/x-www-form-urlencoded" && workflowStatuses && method === "POST") {
+        const length = Number(request.headers.get("content-length") ?? "0");
+        if (length > 8192) return failure("Request too large", 413);
+        const form = await request.formData().catch(() => null);
+        if (!form || Array.from(form.values()).some((value) => typeof value !== "string")) {
+          return failure("Invalid form data", 400);
+        }
+        body = JSON.stringify(Object.fromEntries(form.entries()));
+        headers.set("Content-Type", "application/json");
+      } else {
+        if (contentType !== "application/json") return failure("Expected JSON", 415);
+        const content = await request.text();
+        if (content.length > 100_000) return failure("Request too large", 413);
+        try {
+          JSON.parse(content);
+        } catch {
+          return failure("Invalid JSON", 400);
+        }
+        body = content;
+        headers.set("Content-Type", "application/json");
       }
-
-      const content = await request.text();
-
-      if (content.length > 100_000) {
-        return failure("Request too large", 413);
-      }
-
-      try {
-        JSON.parse(content);
-      } catch {
-        return failure("Invalid JSON", 400);
-      }
-
-      body = content;
-
-      headers.set("Content-Type", "application/json");
     }
   }
 

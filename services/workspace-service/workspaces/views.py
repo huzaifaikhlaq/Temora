@@ -16,6 +16,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .models import Workspace, Membership, Invitation
+from .audit import record_audit
 
 from .permissions import (
     get_membership,
@@ -130,11 +131,20 @@ class WorkspaceDetail(APIView):
         )
         serializer.is_valid(raise_exception=True)
 
-        workspace = Workspace.objects.get(
-            pk=workspace_id
-        )
-        workspace.name = serializer.validated_data["name"]
-        workspace.save(update_fields=["name", "updated_at"])
+        with transaction.atomic():
+            workspace = Workspace.objects.get(pk=workspace_id)
+            previous_name = workspace.name
+            workspace.name = serializer.validated_data["name"]
+            workspace.save(update_fields=["name", "updated_at"])
+            record_audit(
+                workspace=workspace,
+                actor_id=request.user.id,
+                action="workspace.updated",
+                resource_type="workspace",
+                resource_id=workspace.id,
+                previous_values={"name": previous_name},
+                new_values={"name": workspace.name},
+            )
 
         membership = get_membership(
             request.user,
@@ -322,8 +332,18 @@ class MemberDetail(APIView):
                     "Only owners can promote admins."
                 )
 
+            previous_role = target.role
             target.role = new_role
             target.save(update_fields=["role"])
+            record_audit(
+                workspace=target.workspace,
+                actor_id=request.user.id,
+                action="membership.role_changed",
+                resource_type="membership",
+                resource_id=target.id,
+                previous_values={"user_id": str(target.user_id), "role": previous_role},
+                new_values={"user_id": str(target.user_id), "role": target.role},
+            )
 
         return Response(
             MembershipSerializer(target).data
@@ -355,6 +375,14 @@ class MemberDetail(APIView):
                     "You cannot remove this member."
                 )
 
+            record_audit(
+                workspace=target.workspace,
+                actor_id=request.user.id,
+                action="membership.removed",
+                resource_type="membership",
+                resource_id=target.id,
+                previous_values={"user_id": str(target.user_id), "role": target.role},
+            )
             target.delete()
 
         return Response(status=204)
@@ -383,6 +411,14 @@ class LeaveWorkspace(APIView):
                     "Owner cannot leave the workspace."
                 )
 
+            record_audit(
+                workspace=membership.workspace,
+                actor_id=request.user.id,
+                action="membership.left",
+                resource_type="membership",
+                resource_id=membership.id,
+                previous_values={"user_id": str(membership.user_id), "role": membership.role},
+            )
             membership.delete()
 
         return Response(status=204)

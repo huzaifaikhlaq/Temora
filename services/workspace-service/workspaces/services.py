@@ -15,6 +15,7 @@ from rest_framework.exceptions import (
 )
 
 from .models import Workspace, Membership, Invitation
+from .audit import record_audit
 
 from .billing_client import enforce_limit
 
@@ -43,6 +44,22 @@ def create_workspace(user, name):
             workspace=workspace,
             user_id=user.id,
             role=Membership.Role.OWNER,
+        )
+        record_audit(
+            workspace=workspace,
+            actor_id=user.id,
+            action="workspace.created",
+            resource_type="workspace",
+            resource_id=workspace.id,
+            new_values={"name": workspace.name, "slug": workspace.slug},
+        )
+        record_audit(
+            workspace=workspace,
+            actor_id=user.id,
+            action="membership.created",
+            resource_type="membership",
+            resource_id=user.id,
+            new_values={"user_id": str(user.id), "role": Membership.Role.OWNER},
         )
 
     return workspace
@@ -184,6 +201,17 @@ def accept_invitation(user, raw_token):
                 workspace=workspace,
                 user_id=user.id,
                 role=invitation.role,
+            )
+            record_audit(
+                workspace=workspace,
+                actor_id=user.id,
+                action="membership.created",
+                resource_type="membership",
+                resource_id=membership.id,
+                new_values={
+                    "user_id": str(user.id),
+                    "role": membership.role,
+                },
             )
 
         invitation.status = Invitation.Status.ACCEPTED
