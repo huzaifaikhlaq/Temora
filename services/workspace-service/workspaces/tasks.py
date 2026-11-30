@@ -35,6 +35,8 @@ AUDIT_EVENT_TYPES = {
     "issue.comment.deleted",
     "issue.attachment.created",
     "issue.attachment.deleted",
+    "sprint.started",
+    "sprint.completed",
 }
 
 
@@ -176,6 +178,9 @@ def process_issue_events():
                                 "actor_id": actor,
                                 "action": event_type,
                                 "resource_type": (
+                                    "sprint"
+                                    if event_type.startswith("sprint.")
+                                    else
                                     "comment"
                                     if ".comment." in event_type
                                     else "attachment"
@@ -187,12 +192,14 @@ def process_issue_events():
                                     if ".comment." in event_type
                                     else payload.get("attachment_id")
                                     if ".attachment." in event_type
+                                    else payload.get("sprint_id")
+                                    if event_type.startswith("sprint.")
                                     else payload.get("issue_id")
                                 ) or str(event_id),
                                 "previous_values": payload.get("previous", {}),
                                 "new_values": {
                                     key: payload[key]
-                                    for key in ("status", "assignee_id", "issue_key", "comment_id")
+                                    for key in ("status", "assignee_id", "issue_key", "comment_id", "sprint_id", "message")
                                     if key in payload
                                 },
                             },

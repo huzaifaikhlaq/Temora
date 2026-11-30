@@ -17,10 +17,29 @@ services:
     healthcheck:
       test:
         - CMD-SHELL
-        - pg_isready -U temora -d identity
+        - pg_isready -U ${POSTGRES_USER} -d postgres
       interval: 5s
       timeout: 5s
       retries: 15
+
+  database-init:
+    image: postgres:17
+    restart: "no"
+    entrypoint: ["/bin/sh", "-c"]
+    command: |
+      set -eu
+      for database in identity workspace projects issues sprints billing notifications; do
+        exists=$$(psql -h postgres -U "$$POSTGRES_USER" -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '$$database'")
+        if [ "$$exists" != "1" ]; then
+          createdb -h postgres -U "$$POSTGRES_USER" -O "$$POSTGRES_USER" "$$database"
+        fi
+      done
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_USER: ${POSTGRES_USER}
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   redis:
     image: redis:7-alpine
@@ -41,6 +60,7 @@ services:
   identity:
     build:
       context: ./services/identity-service
+    image: ${TEMORA_IMAGE_PREFIX:-temora}/identity-service:${TEMORA_IMAGE_TAG:-latest}
 
     restart: unless-stopped
 
@@ -60,6 +80,8 @@ services:
       retries: 12
 
     depends_on:
+      database-init:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       redis:
@@ -68,6 +90,7 @@ services:
   worker:
     build:
       context: ./services/identity-service
+    image: ${TEMORA_IMAGE_PREFIX:-temora}/identity-service:${TEMORA_IMAGE_TAG:-latest}
 
     restart: unless-stopped
 
@@ -81,6 +104,8 @@ services:
       - ./services/identity-service/.env
 
     depends_on:
+      database-init:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       redis:
@@ -89,6 +114,7 @@ services:
   workspace:
     build:
       context: ./services/workspace-service
+    image: ${TEMORA_IMAGE_PREFIX:-temora}/workspace-service:${TEMORA_IMAGE_TAG:-latest}
 
     restart: unless-stopped
 
@@ -108,6 +134,8 @@ services:
       retries: 12
 
     depends_on:
+      database-init:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       identity:
@@ -116,11 +144,14 @@ services:
   workspace-beat:
     build:
       context: ./services/workspace-service
+    image: ${TEMORA_IMAGE_PREFIX:-temora}/workspace-service:${TEMORA_IMAGE_TAG:-latest}
     restart: unless-stopped
     command: celery -A config beat --loglevel=info --schedule=/tmp/workspace-celerybeat-schedule
     env_file:
       - ./services/workspace-service/.env
     depends_on:
+      database-init:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       redis:
@@ -131,6 +162,7 @@ services:
   workspace-worker:
     build:
       context: ./services/workspace-service
+    image: ${TEMORA_IMAGE_PREFIX:-temora}/workspace-service:${TEMORA_IMAGE_TAG:-latest}
 
     restart: unless-stopped
 
@@ -143,6 +175,8 @@ services:
       - ./services/workspace-service/.env
 
     depends_on:
+      database-init:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       redis:
@@ -151,6 +185,7 @@ services:
   project:
     build:
       context: ./services/project-service
+    image: ${TEMORA_IMAGE_PREFIX:-temora}/project-service:${TEMORA_IMAGE_TAG:-latest}
 
     restart: unless-stopped
 
@@ -170,6 +205,8 @@ services:
       retries: 12
 
     depends_on:
+      database-init:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       identity:
@@ -180,6 +217,7 @@ services:
   issue:
     build:
       context: ./services/issue-service
+    image: ${TEMORA_IMAGE_PREFIX:-temora}/issue-service:${TEMORA_IMAGE_TAG:-latest}
 
     restart: unless-stopped
 
@@ -202,6 +240,8 @@ services:
       retries: 12
 
     depends_on:
+      database-init:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       identity:
@@ -214,6 +254,7 @@ services:
   issue-event-publisher:
     build:
       context: ./services/issue-service
+    image: ${TEMORA_IMAGE_PREFIX:-temora}/issue-service:${TEMORA_IMAGE_TAG:-latest}
     restart: unless-stopped
     command: python manage.py publish_issue_events
     env_file:
@@ -229,6 +270,7 @@ services:
   notification:
     build:
       context: ./services/notification-service
+    image: ${TEMORA_IMAGE_PREFIX:-temora}/notification-service:${TEMORA_IMAGE_TAG:-latest}
     restart: unless-stopped
     env_file:
       - ./services/notification-service/.env
@@ -244,18 +286,21 @@ services:
       timeout: 5s
       retries: 12
     depends_on:
+      database-init:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
       identity:
-        condition: service_started
+        condition: service_healthy
       workspace:
-        condition: service_started
+        condition: service_healthy
 
   notification-worker:
     build:
       context: ./services/notification-service
+    image: ${TEMORA_IMAGE_PREFIX:-temora}/notification-service:${TEMORA_IMAGE_TAG:-latest}
     restart: unless-stopped
     command: celery -A config worker --loglevel=info --concurrency=2 -Q notifications
     env_file:
@@ -271,6 +316,7 @@ services:
   notification-beat:
     build:
       context: ./services/notification-service
+    image: ${TEMORA_IMAGE_PREFIX:-temora}/notification-service:${TEMORA_IMAGE_TAG:-latest}
     restart: unless-stopped
     command: celery -A config beat --loglevel=info --schedule=/tmp/notification-celerybeat-schedule
     env_file:
@@ -286,6 +332,7 @@ services:
   sprint:
     build:
       context: ./services/sprint-service
+    image: ${TEMORA_IMAGE_PREFIX:-temora}/sprint-service:${TEMORA_IMAGE_TAG:-latest}
 
     restart: unless-stopped
 
@@ -302,20 +349,55 @@ services:
       retries: 12
 
     depends_on:
+      database-init:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       identity:
-        condition: service_started
+        condition: service_healthy
       workspace:
-        condition: service_started
+        condition: service_healthy
       project:
-        condition: service_started
+        condition: service_healthy
       issue:
-        condition: service_started
+        condition: service_healthy
+
+  sprint-worker:
+    build:
+      context: ./services/sprint-service
+    image: ${TEMORA_IMAGE_PREFIX:-temora}/sprint-service:${TEMORA_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    command: celery -A config worker --loglevel=info --concurrency=2 -Q sprints
+    env_file:
+      - ./services/sprint-service/.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      sprint:
+        condition: service_healthy
+
+  sprint-beat:
+    build:
+      context: ./services/sprint-service
+    image: ${TEMORA_IMAGE_PREFIX:-temora}/sprint-service:${TEMORA_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    command: celery -A config beat --loglevel=info --schedule=/tmp/sprint-celerybeat-schedule
+    env_file:
+      - ./services/sprint-service/.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      sprint:
+        condition: service_healthy
 
   billing:
     build:
       context: ./services/billing-service
+    image: ${TEMORA_IMAGE_PREFIX:-temora}/billing-service:${TEMORA_IMAGE_TAG:-latest}
 
     restart: unless-stopped
 
@@ -332,18 +414,21 @@ services:
       retries: 12
 
     depends_on:
+      database-init:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
       identity:
-        condition: service_started
+        condition: service_healthy
       workspace:
-        condition: service_started
+        condition: service_healthy
 
   billing-worker:
     build:
       context: ./services/billing-service
+    image: ${TEMORA_IMAGE_PREFIX:-temora}/billing-service:${TEMORA_IMAGE_TAG:-latest}
 
     restart: unless-stopped
 
@@ -367,6 +452,7 @@ services:
   billing-beat:
     build:
       context: ./services/billing-service
+    image: ${TEMORA_IMAGE_PREFIX:-temora}/billing-service:${TEMORA_IMAGE_TAG:-latest}
 
     restart: unless-stopped
 
@@ -385,6 +471,44 @@ services:
         condition: service_healthy
       billing:
         condition: service_started
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ${TEMORA_IMAGE_PREFIX:-temora}/frontend:${TEMORA_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      IDENTITY_API_URL: http://identity:8000
+      WORKSPACE_API_URL: http://workspace:8000
+      PROJECT_API_URL: http://project:8000
+      ISSUE_API_URL: http://issue:8000
+      SPRINT_API_URL: http://sprint:8000
+      BILLING_API_URL: http://billing:8000
+      NOTIFICATION_API_URL: http://notification:8000
+    ports:
+      - "127.0.0.1:3000:3000"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/login"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    depends_on:
+      identity:
+        condition: service_healthy
+      workspace:
+        condition: service_healthy
+      project:
+        condition: service_healthy
+      issue:
+        condition: service_healthy
+      sprint:
+        condition: service_healthy
+      billing:
+        condition: service_healthy
+      notification:
+        condition: service_healthy
 
 volumes:
   pgdata:
