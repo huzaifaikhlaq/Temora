@@ -90,4 +90,20 @@ urlpatterns = [
         sprint_base + "report/",
         views.SprintReport.as_view(),
     ),
+    path(
+        sprint_base + "report-jobs/",
+        views.SprintReportJobCollection.as_view(),
+    ),
+    path(
+        sprint_base + "report-jobs/<uuid:job_id>/",
+        views.SprintReportJobDetail.as_view(),
+    ),
+    path(
+        sprint_base + "report-jobs/<uuid:job_id>/retry/",
+        views.SprintReportJobRetry.as_view(),
+    ),
+    path(
+        sprint_base + "report-jobs/<uuid:job_id>/download/",
+        views.SprintReportJobDownload.as_view(),
+    ),
 ]

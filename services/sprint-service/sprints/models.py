@@ -342,3 +342,55 @@ class BurndownSnapshot(models.Model):
                 name="unique_daily_sprint_snapshot",
             )
         ]
+
+
+class SprintReportJob(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        PROCESSING = "processing", "Processing"
+        COMPLETED = "completed", "Completed"
+        FAILED = "failed", "Failed"
+
+    class Format(models.TextChoices):
+        MARKDOWN = "md", "Markdown"
+        PDF = "pdf", "PDF"
+        DATA = "data", "JSON data"
+        BURNDOWN_CSV = "burndown-csv", "Burndown CSV"
+        BURNDOWN_PDF = "burndown-pdf", "Burndown PDF"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    sprint = models.ForeignKey(Sprint, on_delete=models.CASCADE, related_name="report_jobs")
+    workspace_id = models.UUIDField(db_index=True)
+    project_id = models.UUIDField(db_index=True)
+    requested_by = models.UUIDField(db_index=True)
+    report_format = models.CharField(max_length=20, choices=Format.choices)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING, db_index=True)
+    content_type = models.CharField(max_length=100, blank=True, default="")
+    filename = models.CharField(max_length=160, blank=True, default="")
+    content = models.BinaryField(null=True, blank=True)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    error = models.CharField(max_length=500, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["workspace_id", "created_at"], name="sprint_report_scope_idx"),
+            models.Index(fields=["status", "updated_at"], name="sprint_report_status_idx"),
+        ]
+
+
+class SprintEvent(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    event_type = models.CharField(max_length=100, db_index=True)
+    payload = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+    published_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        indexes = [
+            models.Index(fields=["published_at", "created_at"], name="sprint_event_pending_idx"),
+        ]

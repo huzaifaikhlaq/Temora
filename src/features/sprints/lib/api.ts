@@ -7,6 +7,11 @@ export type Sprint = {
   goal: string;
   start_date: string;
   end_date: string;
+  created_by: string;
+  started_at: string | null;
+  completed_at: string | null;
+  created_at: string;
+  updated_at: string;
   capacity_points: number;
   status: "planned" | "active" | "completing" | "completed";
   retrospective_phase: "collecting" | "voting" | "closed";

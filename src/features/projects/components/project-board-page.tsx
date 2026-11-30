@@ -1,32 +1,30 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type DragEvent } from "react";
+import { useEffect, useState, type DragEvent, type FormEvent } from "react";
 
 import { workspaceApi } from "@/features/workspace/api/client";
-import { projectApi, type Project } from "@/features/projects/api/client";
+import { projectApi, type Project, type ProjectBoard } from "@/features/projects/api/client";
 import {
   issueApi,
   type Issue,
   type IssuePriority,
   type IssueStatus,
+  type ProjectWorkflow,
+  type WorkflowStatus,
 } from "@/features/issues/api/client";
 import { Icon } from "@/components/shared/icon";
-
-const columns: {
-  id: IssueStatus;
-  label: string;
-}[] = [
-  { id: "backlog", label: "Backlog" },
-  { id: "to_do", label: "To Do" },
-  { id: "in_progress", label: "In Progress" },
-  { id: "in_review", label: "In Review" },
-  { id: "done", label: "Done" },
-];
 
 export function ProjectBoardPage({ projectId }: { projectId: string }) {
   const [workspaceId, setWorkspaceId] = useState("");
   const [project, setProject] = useState<Project | null>(null);
+  const [board, setBoard] = useState<ProjectBoard | null>(null);
+  const [columns, setColumns] = useState<WorkflowStatus[]>([]);
+  const [workflow, setWorkflow] = useState<ProjectWorkflow | null>(null);
+  const [workflowOpen, setWorkflowOpen] = useState(false);
+  const [newStatusName, setNewStatusName] = useState("");
+  const [newStatusCategory, setNewStatusCategory] = useState<IssueStatus>("in_review");
+  const [workflowBusy, setWorkflowBusy] = useState(false);
   const [issues, setIssues] = useState<Issue[]>([]);
   const [dragId, setDragId] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -51,15 +49,20 @@ export function ProjectBoardPage({ projectId }: { projectId: string }) {
           throw new Error("Select a workspace first");
         }
 
-        const [projectResult, issueResults] = await Promise.all([
+        const [projectResult, issueResults, boards, workflow] = await Promise.all([
           projectApi.get(workspace_id, projectId),
           issueApi.list(workspace_id, projectId),
+          projectApi.boards(workspace_id, projectId),
+          issueApi.workflow(workspace_id, projectId),
         ]);
 
         if (!mounted) return;
 
         setWorkspaceId(workspace_id);
         setProject(projectResult);
+        setBoard(boards.find((item) => item.is_default) ?? boards[0] ?? null);
+        setWorkflow(workflow);
+        setColumns(workflow.statuses);
         setIssues(issueResults.filter((issue) => !issue.is_draft && !issue.archived_at));
       } catch (cause) {
         if (mounted) {
@@ -77,12 +80,15 @@ export function ProjectBoardPage({ projectId }: { projectId: string }) {
     };
   }, [projectId]);
 
-  async function move(status: IssueStatus, event: DragEvent<HTMLElement>) {
+  async function move(status: WorkflowStatus, event: DragEvent<HTMLElement>) {
     event.preventDefault();
+    await moveIssue(dragId, status);
+  }
 
-    const issue = issues.find((item) => item.id === dragId);
+  async function moveIssue(issueId: string | null, target: WorkflowStatus) {
+    const issue = issues.find((item) => item.id === issueId);
 
-    if (!issue || issue.status === status || updating) {
+    if (!issue || (issue.workflow_status_id ?? issue.status) === target.id || updating) {
       setDragId(null);
       return;
     }
@@ -90,10 +96,16 @@ export function ProjectBoardPage({ projectId }: { projectId: string }) {
     setUpdating(true);
     setError("");
 
-    setIssues((items) => items.map((item) => (item.id === issue.id ? { ...item, status } : item)));
+    setIssues((items) => items.map((item) => (item.id === issue.id ? {
+      ...item,
+      workflow_status_id: target.id,
+      workflow_status_name: target.name,
+      workflow_status_category: target.category,
+      status: target.category,
+    } : item)));
 
     try {
-      const updated = await issueApi.update(workspaceId, projectId, issue.id, { status });
+      const updated = await issueApi.update(workspaceId, projectId, issue.id, { workflow_status_id: target.id });
 
       setIssues((items) => items.map((item) => (item.id === issue.id ? updated : item)));
     } catch (cause) {
@@ -106,6 +118,63 @@ export function ProjectBoardPage({ projectId }: { projectId: string }) {
     }
   }
 
+  async function refreshWorkflow() {
+    const updated = await issueApi.workflow(workspaceId, projectId);
+    setWorkflow(updated);
+    setColumns(updated.statuses);
+  }
+
+  async function saveWorkflowStatus(status: WorkflowStatus) {
+    setWorkflowBusy(true);
+    setError("");
+    try {
+      await issueApi.updateWorkflowStatus(workspaceId, projectId, status.id, {
+        name: status.name,
+        category: status.category,
+        position: status.position,
+        is_initial: status.is_initial,
+        allowed_next_status_ids: status.allowed_next_status_ids,
+      });
+      await refreshWorkflow();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not save workflow status");
+    } finally {
+      setWorkflowBusy(false);
+    }
+  }
+
+  async function createWorkflowStatus(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!newStatusName.trim() || workflowBusy) return;
+    setWorkflowBusy(true);
+    setError("");
+    try {
+      await issueApi.createWorkflowStatus(workspaceId, projectId, {
+        name: newStatusName.trim(),
+        category: newStatusCategory,
+      });
+      setNewStatusName("");
+      await refreshWorkflow();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not create workflow status");
+    } finally {
+      setWorkflowBusy(false);
+    }
+  }
+
+  async function deleteWorkflowStatus(status: WorkflowStatus) {
+    setWorkflowBusy(true);
+    setError("");
+    try {
+      await issueApi.deleteWorkflowStatus(workspaceId, projectId, status.id);
+      await refreshWorkflow();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not delete workflow status");
+    } finally {
+      setWorkflowBusy(false);
+    }
+  }
+
   if (loading) {
     return (
       <div className="min-h-[calc(100vh-4rem)] bg-surface-low p-6">
@@ -113,9 +182,9 @@ export function ProjectBoardPage({ projectId }: { projectId: string }) {
           <div className="h-24 rounded-xl bg-white" />
           <div className="h-11 rounded-lg bg-white" />
           <div className="flex gap-4 overflow-hidden">
-            {columns.map((column) => (
+            {Array.from({ length: 5 }, (_, index) => (
               <div
-                key={column.id}
+                key={index}
                 className="h-[520px] w-[300px] shrink-0 rounded-xl bg-surface-container"
               />
             ))}
@@ -203,6 +272,18 @@ export function ProjectBoardPage({ projectId }: { projectId: string }) {
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {workflow?.can_manage && (
+              <button
+                type="button"
+                aria-expanded={workflowOpen}
+                aria-controls="workflow-settings-panel"
+                onClick={() => setWorkflowOpen((open) => !open)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-white px-3 text-xs font-semibold text-foreground hover:bg-surface-low focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                <Icon name="account_tree" size={16} />
+                Workflow settings
+              </button>
+            )}
             {assignees.length > 0 && (
               <div className="mr-1 flex items-center -space-x-1.5">
                 {assignees.slice(0, 4).map((assignee, index) => (
@@ -276,6 +357,72 @@ export function ProjectBoardPage({ projectId }: { projectId: string }) {
           </Link>
         </nav>
       </section>
+
+      {workflowOpen && workflow?.can_manage && (
+        <section id="workflow-settings-panel" aria-labelledby="workflow-settings-heading" className="mx-4 mt-4 rounded-xl border border-border/50 bg-white p-4 shadow-sm sm:mx-6 lg:mx-8">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 id="workflow-settings-heading" className="font-semibold">Project workflow</h2>
+              <p className="mt-1 text-xs text-muted">Statuses keep a canonical category so sprint and report totals continue to work.</p>
+            </div>
+            <form action={`/api/issue/workspaces/${workspaceId}/projects/${projectId}/workflow/statuses/`} method="post" aria-label="Add workflow status" onSubmit={(event) => void createWorkflowStatus(event)} className="flex flex-wrap items-end gap-2">
+              <label htmlFor="new-workflow-status" className="text-xs font-medium text-muted">New status name
+                <input id="new-workflow-status" name="name" required minLength={2} maxLength={80} value={newStatusName} onChange={(event) => setNewStatusName(event.target.value)} placeholder="e.g. QA Testing" className="mt-1 h-9 w-36 rounded-lg border border-border px-3 text-sm text-foreground" />
+              </label>
+              <label htmlFor="new-workflow-category" className="text-xs font-medium text-muted">Canonical category
+                <select id="new-workflow-category" name="category" value={newStatusCategory} onChange={(event) => setNewStatusCategory(event.target.value as IssueStatus)} className="mt-1 h-9 rounded-lg border border-border bg-white px-2 text-sm text-foreground">
+                  {(["backlog", "to_do", "in_progress", "in_review", "done"] as IssueStatus[]).map((category) => <option key={category} value={category}>{category.replaceAll("_", " ")}</option>)}
+                </select>
+              </label>
+              <button type="submit" disabled={workflowBusy} className="h-9 rounded-lg bg-accent px-3 text-xs font-semibold text-white disabled:opacity-50">Add status</button>
+            </form>
+          </div>
+          <div className="mt-4 divide-y divide-border/50">
+            {columns.map((column, index) => (
+              <div key={column.id} className="grid gap-3 py-3 md:grid-cols-[minmax(9rem,1fr)_10rem_minmax(12rem,1.5fr)_auto] md:items-end">
+                <label className="text-xs font-medium text-muted">Status name
+                  <input name={`name-${column.id}`} value={column.name} maxLength={80} onChange={(event) => setColumns((items) => items.map((item) => item.id === column.id ? { ...item, name: event.target.value } : item))} className="mt-1 h-9 w-full rounded-lg border border-border px-3 text-sm text-foreground" />
+                </label>
+                <label className="text-xs font-medium text-muted">Canonical category
+                  <select name={`category-${column.id}`} value={column.category} onChange={(event) => setColumns((items) => items.map((item) => item.id === column.id ? { ...item, category: event.target.value as IssueStatus } : item))} className="mt-1 h-9 w-full rounded-lg border border-border bg-white px-2 text-sm text-foreground">
+                    {(["backlog", "to_do", "in_progress", "in_review", "done"] as IssueStatus[]).map((category) => <option key={category} value={category}>{category.replaceAll("_", " ")}</option>)}
+                  </select>
+                </label>
+                <fieldset className="min-w-0 text-xs font-medium text-muted">
+                  <legend>Allowed next statuses</legend>
+                  <div className="mt-1 flex max-h-24 flex-wrap gap-2 overflow-y-auto rounded-lg border border-border bg-white p-2">
+                    {columns.filter((item) => item.id !== column.id).map((item) => (
+                      <label key={item.id} className="inline-flex items-center gap-1.5 text-xs font-normal text-foreground">
+                        <input name={`transitions-${column.id}`} type="checkbox" value={item.id} checked={column.allowed_next_status_ids.includes(item.id)} onChange={(event) => setColumns((items) => items.map((status) => status.id === column.id ? {
+                          ...status,
+                          allowed_next_status_ids: event.target.checked
+                            ? [...status.allowed_next_status_ids, item.id]
+                            : status.allowed_next_status_ids.filter((id) => id !== item.id),
+                        } : status))} className="accent-accent" />
+                        {item.name}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+                <div className="flex gap-1">
+                  <button type="button" aria-label={`Move ${column.name} earlier`} disabled={workflowBusy || index === 0} onClick={() => setColumns((items) => {
+                    const next = [...items];
+                    [next[index - 1], next[index]] = [next[index], next[index - 1]];
+                    return next.map((item, position) => ({ ...item, position }));
+                  })} className="h-9 rounded-lg border border-border px-2 text-xs disabled:opacity-40">↑</button>
+                  <button type="button" aria-label={`Move ${column.name} later`} disabled={workflowBusy || index === columns.length - 1} onClick={() => setColumns((items) => {
+                    const next = [...items];
+                    [next[index], next[index + 1]] = [next[index + 1], next[index]];
+                    return next.map((item, position) => ({ ...item, position }));
+                  })} className="h-9 rounded-lg border border-border px-2 text-xs disabled:opacity-40">↓</button>
+                  <button type="button" disabled={workflowBusy} onClick={() => void saveWorkflowStatus(column)} className="h-9 rounded-lg border border-border px-3 text-xs font-semibold disabled:opacity-50">Save</button>
+                  {!column.is_initial && <button type="button" disabled={workflowBusy} onClick={() => void deleteWorkflowStatus(column)} className="h-9 rounded-lg px-2 text-xs text-red disabled:opacity-50">Delete</button>}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
         <div className="flex min-w-[280px] flex-1 flex-wrap items-center gap-2">
@@ -385,19 +532,23 @@ export function ProjectBoardPage({ projectId }: { projectId: string }) {
       <div className="overflow-x-auto px-4 pb-8 sm:px-6 lg:px-8">
         <div className="flex min-w-max items-start gap-4 pb-2">
           {columns.map((column) => {
-            const cards = filteredIssues.filter((issue) => issue.status === column.id);
-            const activeColumn = column.id === "in_progress";
+            const cards = filteredIssues.filter((issue) =>
+              issue.workflow_status_id
+                ? issue.workflow_status_id === column.id
+                : issue.status === column.category,
+            );
+            const activeColumn = column.category === "in_progress";
             return (
               <section
                 key={column.id}
-                aria-label={`${column.label}, ${cards.length} issues`}
+                aria-label={`${column.name}, ${cards.length} issues`}
                 onDragOver={(event) => event.preventDefault()}
-                onDrop={(event) => void move(column.id, event)}
+                onDrop={(event) => void move(column, event)}
                 className={`flex w-[300px] shrink-0 flex-col rounded-xl p-2 ${activeColumn ? "bg-surface-container shadow-md" : "bg-surface-container shadow-sm"}`}
               >
                 <div className="mb-2 flex items-center justify-between px-1.5 py-1.5">
                   <div className="flex items-center gap-2">
-                    <span className={`relative size-2.5 rounded-full ${statusColors[column.id]}`}>
+                    <span className={`relative size-2.5 rounded-full ${statusColors[column.category]}`}>
                       {activeColumn && (
                         <span className="absolute inset-0 animate-ping rounded-full bg-accent opacity-40" />
                       )}
@@ -405,7 +556,7 @@ export function ProjectBoardPage({ projectId }: { projectId: string }) {
                     <h2
                       className={`text-[11px] font-bold uppercase tracking-wider ${activeColumn ? "text-accent" : "text-foreground"}`}
                     >
-                      {column.label}
+                      {column.name}
                     </h2>
                     <span
                       className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold ${activeColumn ? "bg-accent text-white" : "bg-surface-high text-muted"}`}
@@ -415,7 +566,7 @@ export function ProjectBoardPage({ projectId }: { projectId: string }) {
                   </div>
                   <Link
                     href={`/work-items/new?projectId=${projectId}`}
-                    aria-label={`Add issue to ${column.label}`}
+                    aria-label={`Add issue to ${column.name}`}
                     className="flex size-6 items-center justify-center rounded text-outline transition hover:bg-surface-high hover:text-foreground"
                   >
                     <Icon name="add" size={16} />
@@ -524,6 +675,24 @@ export function ProjectBoardPage({ projectId }: { projectId: string }) {
                             )}
                           </div>
                         </div>
+                        <label className="mt-2 flex items-center gap-2 border-t border-border/40 pt-2 text-[10px] text-muted">
+                          <span>Move to</span>
+                          <select
+                            aria-label={`Move ${issue.key} to workflow status`}
+                            disabled={updating}
+                            value={issue.workflow_status_id ?? ""}
+                            onChange={(event) => {
+                              const target = columns.find((item) => item.id === event.target.value);
+                              if (target) void moveIssue(issue.id, target);
+                            }}
+                            className="min-w-0 flex-1 rounded-md border border-border bg-white px-2 py-1 text-[10px] text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                          >
+                            {!issue.workflow_status_id && <option value="">Select status</option>}
+                            {columns.map((item) => (
+                              <option key={item.id} value={item.id}>{item.name}</option>
+                            ))}
+                          </select>
+                        </label>
                       </article>
                     );
                   })}
@@ -546,7 +715,7 @@ export function ProjectBoardPage({ projectId }: { projectId: string }) {
         </div>
       </div>
       <p className="px-4 pb-4 text-[11px] text-muted sm:px-6 lg:px-8">
-        {filteredIssues.length} of {issues.length} issues Â· Drag a card to update its status
+        {board?.name ? `${board.name} · ` : ""}{filteredIssues.length} of {issues.length} issues · Drag a card or use its Move to menu
       </p>
     </div>
   );

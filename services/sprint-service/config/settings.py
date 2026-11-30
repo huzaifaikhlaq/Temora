@@ -83,3 +83,28 @@ TIME_ZONE = "UTC"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 SECURE_CONTENT_TYPE_NOSNIFF = True
+
+CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL", "redis://redis:6379/4")
+CELERY_TASK_DEFAULT_QUEUE = "sprints"
+ISSUE_EVENTS_REDIS_URL = os.getenv("ISSUE_EVENTS_REDIS_URL", "redis://redis:6379/0")
+ISSUE_EVENTS_STREAM = os.getenv("ISSUE_EVENTS_STREAM", "temora:events:issues")
+CELERY_RESULT_BACKEND = None
+CELERY_TASK_IGNORE_RESULT = True
+CELERY_TASK_SERIALIZER = "json"
+CELERY_ACCEPT_CONTENT = ["json"]
+CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+CELERY_TIMEZONE = "UTC"
+CELERY_BEAT_SCHEDULE = {
+    "daily-active-sprint-burndown-snapshots": {
+        "task": "sprints.record_burndown_snapshots",
+        "schedule": 86400.0,
+    },
+    "recover-sprint-report-jobs": {
+        "task": "sprints.recover_report_jobs",
+        "schedule": 60.0,
+    },
+    "publish-pending-sprint-events": {
+        "task": "sprints.publish_sprint_events",
+        "schedule": 5.0,
+    },
+}

@@ -62,6 +62,51 @@ REST_FRAMEWORK = {
     ],
 }
 
+ISSUE_EVENTS_REDIS_URL = os.getenv(
+    "ISSUE_EVENTS_REDIS_URL",
+    "redis://redis:6379/0",
+)
+ISSUE_EVENTS_STREAM = os.getenv(
+    "ISSUE_EVENTS_STREAM",
+    "temora:events:issues",
+)
+PROJECT_EVENTS_STREAM = os.getenv(
+    "PROJECT_EVENTS_STREAM",
+    "temora:events:projects",
+)
+BILLING_EVENTS_REDIS_URL = os.getenv(
+    "BILLING_EVENTS_REDIS_URL",
+    ISSUE_EVENTS_REDIS_URL,
+)
+BILLING_EVENTS_STREAM = os.getenv(
+    "BILLING_EVENTS_STREAM",
+    "temora:events:billing",
+)
+WEBHOOK_CONSUMER_GROUP = os.getenv("WEBHOOK_CONSUMER_GROUP", "workspace-webhooks")
+WEBHOOK_CONSUMER_NAME = os.getenv("WEBHOOK_CONSUMER_NAME", "workspace-webhook-worker")
+PROJECT_AUDIT_CONSUMER_GROUP = os.getenv("PROJECT_AUDIT_CONSUMER_GROUP", "workspace-project-audit")
+PROJECT_AUDIT_CONSUMER_NAME = os.getenv("PROJECT_AUDIT_CONSUMER_NAME", "workspace-project-audit-worker")
+BILLING_AUDIT_CONSUMER_GROUP = os.getenv("BILLING_AUDIT_CONSUMER_GROUP", "workspace-billing-audit")
+BILLING_AUDIT_CONSUMER_NAME = os.getenv("BILLING_AUDIT_CONSUMER_NAME", "workspace-billing-audit-worker")
+CELERY_BEAT_SCHEDULE = {
+    "process-issue-events-for-audit-and-webhooks": {
+        "task": "workspaces.process_issue_events",
+        "schedule": 5.0,
+    },
+    "recover-pending-webhook-deliveries": {
+        "task": "workspaces.recover_webhook_deliveries",
+        "schedule": 60.0,
+    },
+    "process-project-events-for-audit": {
+        "task": "workspaces.process_project_events",
+        "schedule": 5.0,
+    },
+    "process-billing-events-for-audit": {
+        "task": "workspaces.process_billing_events",
+        "schedule": 5.0,
+    },
+}
+
 IDENTITY_API_URL = required("IDENTITY_API_URL").rstrip("/")
 SERVICE_ID = "workspace-service"
 INTERNAL_SERVICE_KEY = required("INTERNAL_SERVICE_KEY")

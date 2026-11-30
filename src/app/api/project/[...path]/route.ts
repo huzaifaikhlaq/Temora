@@ -8,7 +8,7 @@ type Context = {
   params: Promise<{ path: string[] }>;
 };
 
-type Method = "GET" | "POST" | "PATCH";
+type Method = "GET" | "POST" | "PATCH" | "DELETE";
 
 function errorResponse(detail: string, status: number) {
   return NextResponse.json(
@@ -26,7 +26,7 @@ function validPath(parts: string[]): boolean {
 
   if (
     parts.length < 3 ||
-    parts.length > 5 ||
+    parts.length > 6 ||
     parts[0] !== "workspaces" ||
     parts[2] !== "projects" ||
     !uuid.test(parts[1])
@@ -38,12 +38,11 @@ function validPath(parts: string[]): boolean {
     return false;
   }
 
-  if (
-    parts.length === 5 &&
-    !["archive", "restore"].includes(parts[4])
-  ) {
+  if (parts.length === 5 && !["archive", "restore", "boards"].includes(parts[4])) {
     return false;
   }
+
+  if (parts.length === 6 && (parts[4] !== "boards" || !uuid.test(parts[5]))) return false;
 
   return true;
 }
@@ -152,4 +151,11 @@ export async function PATCH(
   context: Context,
 ) {
   return forward(request, context, "PATCH");
+}
+
+export async function DELETE(
+  request: NextRequest,
+  context: Context,
+) {
+  return forward(request, context, "DELETE");
 }

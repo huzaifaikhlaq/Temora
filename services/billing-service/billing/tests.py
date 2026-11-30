@@ -18,6 +18,7 @@ from .models import (
     Subscription,
     CheckoutAttempt,
     Payment,
+    BillingAuditEvent,
     WebhookEvent,
 )
 
@@ -27,9 +28,12 @@ from .entitlements import (
 )
 
 from .services import (
+    apply_provider_subscription,
     start_checkout,
     sync_provider_transaction,
 )
+from .tasks import publish_subscription_audit_events
+from . import stripe as stripe_client
 
 
 class BillingTests(TestCase):
@@ -103,6 +107,47 @@ class BillingTests(TestCase):
             3,
         )
 
+    def test_subscription_changes_create_a_deduplicated_audit_outbox_event(self):
+        subscription = get_subscription(self.workspace_id)
+        subscription.provider_subscription_id = "sub_test123"
+        subscription.save(update_fields=["provider_subscription_id"])
+        now = timezone.now()
+        provider_data = {
+            "id": "sub_test123",
+            "status": "active",
+            "customer": "cus_test123",
+            "items": {"data": [{"price": {"id": "pri_testpro"}, "quantity": 1}]},
+            "current_period_start": int(now.timestamp()),
+            "current_period_end": int((now + timedelta(days=30)).timestamp()),
+            "cancel_at_period_end": False,
+            "canceled_at": None,
+        }
+
+        apply_provider_subscription(subscription, provider_data, actor_id=self.user_id)
+        apply_provider_subscription(subscription, provider_data, actor_id=self.user_id)
+
+        event = BillingAuditEvent.objects.get()
+        self.assertEqual(event.workspace_id, self.workspace_id)
+        self.assertEqual(event.event_type, "billing.subscription.updated")
+        self.assertEqual(event.payload["actor_id"], str(self.user_id))
+        self.assertEqual(event.payload["previous"]["plan"], "free")
+        self.assertEqual(event.payload["new"]["plan"], "pro")
+
+    @patch("billing.tasks.redis.Redis.from_url")
+    def test_subscription_audit_outbox_publishes_to_redis(self, redis_from_url):
+        event = BillingAuditEvent.objects.create(
+            workspace_id=self.workspace_id,
+            event_type="billing.subscription.updated",
+            payload={"workspace_id": str(self.workspace_id)},
+        )
+        redis_client = redis_from_url.return_value
+
+        publish_subscription_audit_events()
+
+        redis_client.xadd.assert_called_once()
+        event.refresh_from_db()
+        self.assertIsNotNone(event.published_at)
+
     def test_expired_subscription_uses_free_plan(self):
 
         subscription = get_subscription(
@@ -122,11 +167,11 @@ class BillingTests(TestCase):
 
         self.assertEqual(data["plan"], "free")
 
-    @patch("billing.services.paddle.create_checkout")
+    @patch("billing.services.stripe.create_checkout")
     def test_checkout_is_reused(self, create_checkout):
 
         create_checkout.return_value = {
-            "id": "txn_test123",
+            "id": "cs_test123",
         }
 
         first = start_checkout(
@@ -155,8 +200,8 @@ class BillingTests(TestCase):
             Subscription.Status.FREE,
         )
 
-    @patch("billing.services.paddle.get_subscription")
-    @patch("billing.services.paddle.get_transaction")
+    @patch("billing.services.stripe.get_subscription")
+    @patch("billing.services.stripe.get_transaction")
     def test_completed_payment_activates_plan_once(
         self,
         get_transaction,
@@ -172,58 +217,33 @@ class BillingTests(TestCase):
             plan=self.pro,
             expected_price_id="pri_testpro",
             created_by=self.user_id,
-            provider_transaction_id="txn_test123",
+            provider_transaction_id="cs_test123",
             status=CheckoutAttempt.Status.OPEN,
         )
 
         now = timezone.now()
 
         get_transaction.return_value = {
-            "id": "txn_test123",
-            "status": "completed",
-            "subscription_id": "sub_test123",
-            "currency_code": "USD",
-            "invoice_number": "INV-001",
-            "billed_at": now.isoformat(),
-            "items": [
-                {
-                    "price": {
-                        "id": "pri_testpro",
-                    },
-                    "quantity": 1,
-                }
-            ],
-            "details": {
-                "totals": {
-                    "total": "900",
-                }
-            },
+            "id": "cs_test123",
+            "status": "complete",
+            "payment_status": "paid",
+            "subscription": "sub_test123",
+            "line_items": {"data": [{"price": {"id": "pri_testpro"}, "quantity": 1}]},
         }
 
         get_provider_subscription.return_value = {
             "id": "sub_test123",
             "status": "active",
-            "customer_id": "ctm_test123",
-            "items": [
-                {
-                    "price": {
-                        "id": "pri_testpro",
-                    },
-                    "quantity": 1,
-                }
-            ],
-            "current_billing_period": {
-                "starts_at": now.isoformat(),
-                "ends_at": (
-                    now + timedelta(days=30)
-                ).isoformat(),
-            },
-            "scheduled_change": None,
+            "customer": "cus_test123",
+            "items": {"data": [{"price": {"id": "pri_testpro"}, "quantity": 1}]},
+            "current_period_start": int(now.timestamp()),
+            "current_period_end": int((now + timedelta(days=30)).timestamp()),
+            "cancel_at_period_end": False,
             "canceled_at": None,
         }
 
-        sync_provider_transaction("txn_test123")
-        sync_provider_transaction("txn_test123")
+        sync_provider_transaction("cs_test123")
+        sync_provider_transaction("cs_test123")
 
         subscription.refresh_from_db()
 
@@ -237,11 +257,10 @@ class BillingTests(TestCase):
             "pro",
         )
 
-        self.assertEqual(Payment.objects.count(), 1)
-
+        self.assertEqual(Payment.objects.count(), 0)
         self.assertEqual(
-            Payment.objects.get().amount,
-            900,
+            CheckoutAttempt.objects.get(provider_transaction_id="cs_test123").status,
+            CheckoutAttempt.Status.COMPLETED,
         )
 
     @patch("billing.permissions.requests.get")
@@ -336,35 +355,31 @@ class BillingTests(TestCase):
     def test_invalid_webhook_signature(self):
 
         response = self.client.post(
-            "/api/webhooks/paddle/",
+            "/api/webhooks/stripe/",
             {},
             format="json",
-            HTTP_PADDLE_SIGNATURE="invalid",
+            HTTP_STRIPE_SIGNATURE="invalid",
         )
 
         self.assertEqual(response.status_code, 401)
 
     @override_settings(
-        PADDLE_WEBHOOK_SECRET="test-webhook-secret"
+        STRIPE_WEBHOOK_SECRET="test-webhook-secret"
     )
     def test_duplicate_webhooks_are_stored_once(self):
 
         timestamp = str(int(time.time()))
 
         payload = {
-            "event_id": "evt_test123",
-            "event_type": "subscription.updated",
-            "occurred_at": timezone.now().isoformat(),
-            "data": {
-                "id": "sub_test123",
-            },
+            "id": "evt_test123",
+            "type": "customer.subscription.updated",
+            "created": int(time.time()),
+            "data": {"object": {"id": "sub_test123"}},
         }
 
         body = json.dumps(payload).encode()
 
-        signed_body = (
-            timestamp.encode() + b":" + body
-        )
+        signed_body = timestamp.encode() + b"." + body
 
         signature = hmac.new(
             b"test-webhook-secret",
@@ -372,15 +387,15 @@ class BillingTests(TestCase):
             hashlib.sha256,
         ).hexdigest()
 
-        header = f"ts={timestamp};h1={signature}"
+        header = f"t={timestamp},v1={signature}"
 
         for _ in range(2):
 
             response = self.client.post(
-                "/api/webhooks/paddle/",
+                "/api/webhooks/stripe/",
                 data=body,
                 content_type="application/json",
-                HTTP_PADDLE_SIGNATURE=header,
+                HTTP_STRIPE_SIGNATURE=header,
             )
 
             self.assertEqual(response.status_code, 200)
@@ -391,3 +406,38 @@ class BillingTests(TestCase):
             ).count(),
             1,
         )
+
+
+@override_settings(
+    STRIPE_SECRET_KEY="sk_test_mock_only",
+    STRIPE_API_URL="https://api.stripe.com",
+    STRIPE_CHECKOUT_SUCCESS_URL="https://temora.test/billing/success",
+    STRIPE_CHECKOUT_CANCEL_URL="https://temora.test/billing/cancel",
+)
+class StripeTransportTests(TestCase):
+    @patch("billing.stripe.requests.request")
+    def test_checkout_uses_mocked_stripe_http_request(self, mocked_request):
+        mocked_request.return_value.status_code = 200
+        mocked_request.return_value.ok = True
+        mocked_request.return_value.json.return_value = {
+            "id": "cs_test_mock123",
+            "url": "https://checkout.stripe.com/c/pay/cs_test_mock123",
+        }
+        attempt = SimpleNamespace(
+            id=uuid.uuid4(),
+            expected_price_id="price_test_pro",
+            subscription=SimpleNamespace(
+                workspace_id=uuid.uuid4(),
+                provider_customer_id=None,
+            ),
+        )
+
+        result = stripe_client.create_checkout(attempt)
+
+        self.assertEqual(result["id"], "cs_test_mock123")
+        kwargs = mocked_request.call_args.kwargs
+        self.assertEqual(kwargs["method"], "POST")
+        self.assertEqual(kwargs["url"], "https://api.stripe.com/v1/checkout/sessions")
+        self.assertEqual(kwargs["headers"]["Authorization"], "Bearer sk_test_mock_only")
+        self.assertEqual(kwargs["headers"]["Idempotency-Key"], f"temora-checkout-{attempt.id}")
+        self.assertEqual(kwargs["data"]["line_items[0][price]"], "price_test_pro")

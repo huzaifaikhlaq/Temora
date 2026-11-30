@@ -17,6 +17,59 @@ class IssueCounter(models.Model):
     next_number = models.PositiveIntegerField(default=1)
 
 
+class IssueWorkflow(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workspace_id = models.UUIDField(db_index=True)
+    project_id = models.UUIDField(db_index=True)
+    name = models.CharField(max_length=100, default="Default workflow")
+    created_by = models.UUIDField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["workspace_id", "project_id"], name="one_issue_workflow_per_project"),
+        ]
+
+
+class WorkflowStatus(models.Model):
+    class Category(models.TextChoices):
+        BACKLOG = "backlog", "Backlog"
+        TODO = "to_do", "To Do"
+        PROGRESS = "in_progress", "In Progress"
+        REVIEW = "in_review", "In Review"
+        DONE = "done", "Done"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workflow = models.ForeignKey(IssueWorkflow, on_delete=models.CASCADE, related_name="statuses")
+    name = models.CharField(max_length=80)
+    category = models.CharField(max_length=12, choices=Category.choices)
+    position = models.PositiveSmallIntegerField(default=0)
+    is_initial = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["position", "created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["workflow", "name"], name="unique_workflow_status_name"),
+            models.UniqueConstraint(fields=["workflow", "position"], name="unique_workflow_status_position"),
+            models.UniqueConstraint(fields=["workflow"], condition=models.Q(is_initial=True), name="one_initial_status_per_workflow"),
+        ]
+
+
+class WorkflowTransition(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workflow = models.ForeignKey(IssueWorkflow, on_delete=models.CASCADE, related_name="transitions")
+    source = models.ForeignKey(WorkflowStatus, on_delete=models.CASCADE, related_name="outgoing_transitions")
+    target = models.ForeignKey(WorkflowStatus, on_delete=models.CASCADE, related_name="incoming_transitions")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["source", "target"], name="unique_workflow_transition"),
+            models.CheckConstraint(condition=~models.Q(source=models.F("target")), name="workflow_transition_not_self"),
+        ]
+
+
 class Issue(models.Model):
     class Type(models.TextChoices):
         STORY = "story", "Story"
@@ -70,6 +123,14 @@ class Issue(models.Model):
         max_length=12,
         choices=Status.choices,
         default=Status.TODO,
+    )
+
+    workflow_status = models.ForeignKey(
+        "WorkflowStatus",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="issues",
     )
 
     priority = models.CharField(
@@ -201,3 +262,118 @@ class SprintRolloverOperation(models.Model):
     result = models.JSONField(default=dict)
 
     created_at = models.DateTimeField(auto_now_add=True)
+    
+    
+class IssueComment(models.Model):
+
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False,
+    )
+
+    issue = models.ForeignKey(
+        Issue,
+        on_delete=models.CASCADE,
+        related_name="comments",
+    )
+
+    author_id = models.UUIDField(
+        db_index=True,
+    )
+
+    author_name = models.CharField(
+        max_length=150,
+    )
+
+    body = models.TextField()
+
+    mentioned_user_ids = models.JSONField(
+        default=list,
+        blank=True,
+    )
+
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+    )
+
+    updated_at = models.DateTimeField(
+        auto_now=True,
+    )
+
+    edited_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    deleted_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    deleted_by = models.UUIDField(
+        null=True,
+        blank=True,
+    )
+
+    class Meta:
+
+        ordering = ["-created_at", "-id"]
+
+        indexes = [
+            models.Index(
+                fields=[
+                    "issue",
+                    "deleted_at",
+                    "-created_at",
+                ],
+                name="issue_comment_list_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Comment {self.id} on {self.issue_id}"
+
+
+class IssueEvent(models.Model):
+
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False,
+    )
+
+    event_type = models.CharField(
+        max_length=100,
+        db_index=True,
+    )
+
+    payload = models.JSONField(
+        default=dict,
+    )
+
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+    )
+
+    published_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    class Meta:
+
+        ordering = ["created_at", "id"]
+
+        indexes = [
+            models.Index(
+                fields=[
+                    "published_at",
+                    "created_at",
+                ],
+                name="issue_event_pending_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.event_type} - {self.id}"

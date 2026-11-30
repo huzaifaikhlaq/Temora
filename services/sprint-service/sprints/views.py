@@ -1,6 +1,7 @@
 import uuid
 from datetime import timedelta
 
+from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import Avg
 from django.http import HttpResponse
@@ -33,11 +34,14 @@ from .models import (
     RetrospectiveComment,
     SprintParticipation,
     BurndownSnapshot,
+    SprintReportJob,
+    SprintEvent,
 )
 
 from .permissions import (
     require_scope,
     validate_assignee,
+    service_get,
 )
 
 from .serializers import (
@@ -103,6 +107,20 @@ def serialized_notes(sprint, user_id):
         many=True,
         context={"user_id": user_id},
     ).data
+
+
+def workspace_member_ids(request, workspace_id):
+    members = service_get(
+        request,
+        settings.WORKSPACE_API_URL,
+        f"workspaces/{workspace_id}/members/",
+    )
+    if not isinstance(members, list):
+        raise ValidationError("Workspace members could not be resolved.")
+    try:
+        return sorted({str(uuid.UUID(str(member["user_id"]))) for member in members})
+    except (KeyError, TypeError, ValueError) as error:
+        raise ValidationError("Workspace member data is invalid.") from error
 
 
 class Health(APIView):
@@ -211,6 +229,7 @@ class SprintStart(APIView):
             sprint_id,
             manage=True,
         )
+        recipients = workspace_member_ids(request, sprint.workspace_id)
 
         # Fetch before the local database transaction.
         issues = get_sprint_issues(sprint)
@@ -255,6 +274,17 @@ class SprintStart(APIView):
             )
 
             store_snapshot(sprint, issues=issues)
+            SprintEvent.objects.create(
+                event_type="sprint.started",
+                payload={
+                    "workspace_id": str(sprint.workspace_id),
+                    "project_id": str(sprint.project_id),
+                    "sprint_id": str(sprint.id),
+                    "actor_id": str(request.user.id),
+                    "recipient_ids": recipients,
+                    "message": f"Sprint {sprint.name} started.",
+                },
+            )
 
         return Response(
             SprintSerializer(sprint).data
@@ -420,6 +450,8 @@ class SprintCompletion(APIView):
                 "snapshot": sprint.completion_snapshot,
             })
 
+        recipients = workspace_member_ids(request, sprint.workspace_id)
+
         if sprint.status == Sprint.Status.ACTIVE:
             serializer = CompleteSprintSerializer(
                 data=request.data
@@ -582,6 +614,17 @@ class SprintCompletion(APIView):
                 store_snapshot(
                     sprint,
                     issues=result["issues"],
+                )
+                SprintEvent.objects.create(
+                    event_type="sprint.completed",
+                    payload={
+                        "workspace_id": str(sprint.workspace_id),
+                        "project_id": str(sprint.project_id),
+                        "sprint_id": str(sprint.id),
+                        "actor_id": str(request.user.id),
+                        "recipient_ids": recipients,
+                        "message": f"Sprint {sprint.name} completed.",
+                    },
                 )
 
         return Response({
@@ -1009,4 +1052,118 @@ class SprintReport(APIView):
 
         response["Cache-Control"] = "private, no-store"
 
+        return response
+
+
+class SprintReportJobCollection(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, sprint_id):
+        sprint, _ = scoped_sprint(request, sprint_id)
+        report_format = request.data.get("format", "burndown-pdf")
+        if report_format not in SprintReportJob.Format.values:
+            raise ValidationError({"format": "Choose a supported sprint report format."})
+        with transaction.atomic():
+            job = SprintReportJob.objects.create(
+                sprint=sprint,
+                workspace_id=sprint.workspace_id,
+                project_id=sprint.project_id,
+                requested_by=request.user.id,
+                report_format=report_format,
+            )
+            from .tasks import generate_report_job
+
+            transaction.on_commit(lambda: generate_report_job.delay(str(job.id)))
+        return Response(self.serialize(job), status=status.HTTP_202_ACCEPTED)
+
+    @staticmethod
+    def serialize(job):
+        return {
+            "id": str(job.id),
+            "sprint_id": str(job.sprint_id),
+            "format": job.report_format,
+            "status": job.status,
+            "attempts": job.attempts,
+            "error": job.error,
+            "created_at": job.created_at,
+            "completed_at": job.completed_at,
+            "download_url": (
+                f"/api/sprint/sprints/{job.sprint_id}/report-jobs/{job.id}/download"
+                if job.status == SprintReportJob.Status.COMPLETED
+                else None
+            ),
+        }
+
+
+class SprintReportJobDetail(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, sprint_id, job_id):
+        sprint, _ = scoped_sprint(request, sprint_id)
+        job = get_object_or_404(
+            SprintReportJob,
+            pk=job_id,
+            sprint=sprint,
+            workspace_id=sprint.workspace_id,
+            project_id=sprint.project_id,
+        )
+        return Response(SprintReportJobCollection.serialize(job))
+
+
+class SprintReportJobRetry(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, sprint_id, job_id):
+        sprint, _ = scoped_sprint(request, sprint_id, write=True)
+        with transaction.atomic():
+            job = get_object_or_404(
+                SprintReportJob.objects.select_for_update(),
+                pk=job_id,
+                sprint=sprint,
+                workspace_id=sprint.workspace_id,
+                project_id=sprint.project_id,
+            )
+            if job.status != SprintReportJob.Status.FAILED:
+                raise ValidationError("Only failed report jobs can be retried.")
+            job.status = SprintReportJob.Status.PENDING
+            job.error = ""
+            job.attempts = 0
+            job.completed_at = None
+            job.content = None
+            job.save(
+                update_fields=[
+                    "status",
+                    "error",
+                    "attempts",
+                    "completed_at",
+                    "content",
+                    "updated_at",
+                ]
+            )
+            from .tasks import generate_report_job
+
+            transaction.on_commit(lambda: generate_report_job.delay(str(job.id)))
+        return Response(SprintReportJobCollection.serialize(job), status=202)
+
+
+class SprintReportJobDownload(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, sprint_id, job_id):
+        sprint, _ = scoped_sprint(request, sprint_id)
+        job = get_object_or_404(
+            SprintReportJob,
+            pk=job_id,
+            sprint=sprint,
+            workspace_id=sprint.workspace_id,
+            project_id=sprint.project_id,
+            status=SprintReportJob.Status.COMPLETED,
+        )
+        response = HttpResponse(
+            bytes(job.content or b""),
+            content_type=job.content_type,
+        )
+        response["Content-Disposition"] = f'attachment; filename="{job.filename}"'
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
         return response

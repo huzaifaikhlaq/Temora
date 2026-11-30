@@ -33,6 +33,9 @@ export interface Issue {
   title: string;
   description: string;
   status: IssueStatus;
+  workflow_status_id: string | null;
+  workflow_status_name: string | null;
+  workflow_status_category: IssueStatus | null;
   priority: IssuePriority;
 
   assignee_id: string | null;
@@ -63,6 +66,7 @@ export type IssueInput = Partial<
     | "title"
     | "description"
     | "status"
+    | "workflow_status_id"
     | "priority"
     | "assignee_id"
     | "sprint_id"
@@ -80,6 +84,26 @@ export type IssueInput = Partial<
     status: IssueStatus;
   }[];
 };
+
+export interface WorkflowStatus {
+  id: string;
+  name: string;
+  category: IssueStatus;
+  position: number;
+  is_initial: boolean;
+  allowed_next_status_ids: string[];
+}
+
+export interface ProjectWorkflow {
+  id: string;
+  workspace_id: string;
+  project_id: string;
+  name: string;
+  statuses: WorkflowStatus[];
+  can_manage: boolean;
+  created_at: string;
+  updated_at: string;
+}
 
 const base = (workspaceId: string, projectId: string) =>
   `/api/issue/workspaces/${workspaceId}/projects/${projectId}/issues`;
@@ -100,7 +124,7 @@ async function parse<T>(response: Response): Promise<T> {
   return payload as T;
 }
 
-async function send<T>(url: string, method = "GET", data?: IssueInput): Promise<T> {
+async function send<T>(url: string, method = "GET", data?: unknown): Promise<T> {
   const response = await fetch(url, {
     method,
     credentials: "same-origin",
@@ -126,6 +150,20 @@ export const issueApi = {
 
   update: (workspaceId: string, projectId: string, issueId: string, input: IssueInput) =>
     send<Issue>(`${base(workspaceId, projectId)}/${issueId}`, "PATCH", input),
+
+  workflow: (workspaceId: string, projectId: string) =>
+    send<ProjectWorkflow>(`/api/issue/workspaces/${workspaceId}/projects/${projectId}/workflow`),
+
+  createWorkflowStatus: (workspaceId: string, projectId: string, data: {
+    name: string;
+    category: IssueStatus;
+  }) => send<WorkflowStatus>(`/api/issue/workspaces/${workspaceId}/projects/${projectId}/workflow/statuses`, "POST", data),
+
+  updateWorkflowStatus: (workspaceId: string, projectId: string, statusId: string, data: Partial<Pick<WorkflowStatus, "name" | "category" | "position" | "is_initial" | "allowed_next_status_ids">>) =>
+    send<WorkflowStatus>(`/api/issue/workspaces/${workspaceId}/projects/${projectId}/workflow/statuses/${statusId}`, "PATCH", data),
+
+  deleteWorkflowStatus: (workspaceId: string, projectId: string, statusId: string) =>
+    send<void>(`/api/issue/workspaces/${workspaceId}/projects/${projectId}/workflow/statuses/${statusId}`, "DELETE"),
 
   remove: (workspaceId: string, projectId: string, issueId: string) =>
     send<void>(`${base(workspaceId, projectId)}/${issueId}`, "DELETE"),

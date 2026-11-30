@@ -6,10 +6,19 @@ from .sprint_internal import (
     InternalSprintComplete,
 )
 
+from .comment_views import (
+    IssueComments,
+    IssueCommentDetail,
+)
+from .workflow_views import ProjectWorkflow, WorkflowStatusCollection, WorkflowStatusDetail
+
 base = "workspaces/<uuid:workspace_id>/projects/<uuid:project_id>/issues/"
 
 urlpatterns = [
     path("health/", views.Health.as_view()),
+    path("workspaces/<uuid:workspace_id>/projects/<uuid:project_id>/workflow/", ProjectWorkflow.as_view()),
+    path("workspaces/<uuid:workspace_id>/projects/<uuid:project_id>/workflow/statuses/", WorkflowStatusCollection.as_view()),
+    path("workspaces/<uuid:workspace_id>/projects/<uuid:project_id>/workflow/statuses/<uuid:status_id>/", WorkflowStatusDetail.as_view()),
 
     path(
         base,
@@ -34,5 +43,17 @@ urlpatterns = [
     path(
         "internal/sprints/<uuid:sprint_id>/complete/",
         InternalSprintComplete.as_view(),
+    ),
+    path(
+        base + "<uuid:issue_id>/comments/",
+        IssueComments.as_view(),
+    ),
+
+    path(
+        base + (
+            "<uuid:issue_id>/comments/"
+            "<uuid:comment_id>/"
+        ),
+         IssueCommentDetail.as_view(),
     ),
 ]

@@ -29,7 +29,7 @@ export default function ConfirmEmailCallback() {
         );
 
         if (!token) {
-            setError("Verification link is missing.");
+            queueMicrotask(() => setError("Verification link is missing."));
             return;
         }
 

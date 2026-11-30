@@ -3,6 +3,7 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 from .models import Issue, IssueCounter
+from .workflow_services import status_for_issue
 from .billing_client import (
     lock_workspace_quota,
     enforce_limit,
@@ -114,6 +115,7 @@ def insert_issue(workspace_id, project_id, project_key, reporter_id, values):
         )
 
         resolve_references(workspace_id, project_id, values)
+        values = status_for_issue(workspace_id, project_id, reporter_id, values)
 
         if values.get("parent") is not None and titles:
             raise ValidationError({
@@ -134,6 +136,12 @@ def insert_issue(workspace_id, project_id, project_key, reporter_id, values):
 
         for subtask in titles:
             number = next_issue_number(project_id)
+            child_values = status_for_issue(
+                workspace_id,
+                project_id,
+                reporter_id,
+                {"status": subtask.get("status", Issue.Status.TODO)},
+            )
 
             Issue.objects.create(
                 workspace_id=workspace_id,
@@ -145,10 +153,7 @@ def insert_issue(workspace_id, project_id, project_key, reporter_id, values):
                 issue_type=Issue.Type.TASK,
                 parent=issue,
                 title=subtask["title"],
-                status=subtask.get(
-                    "status",
-                    Issue.Status.TODO,
-                ),
+                **child_values,
                 is_draft=issue.is_draft,
             )
 
@@ -189,6 +194,13 @@ def modify_issue(issue, values):
         resolve_references(
             issue.workspace_id,
             issue.project_id,
+            values,
+            issue,
+        )
+        values = status_for_issue(
+            issue.workspace_id,
+            issue.project_id,
+            issue.reporter_id,
             values,
             issue,
         )
@@ -233,16 +245,25 @@ def modify_issue(issue, values):
                 if index < len(children):
                     child = children[index]
                     child.title = subtask["title"]
-                    child.status = subtask.get(
-                        "status",
-                        Issue.Status.TODO,
+                    child_values = status_for_issue(
+                        issue.workspace_id,
+                        issue.project_id,
+                        issue.reporter_id,
+                        {"status": subtask.get("status", Issue.Status.TODO)},
+                        child,
                     )
-                    child.save(
-                        update_fields=["title", "status", "updated_at"]
-                    )
+                    child.workflow_status = child_values["workflow_status"]
+                    child.status = child_values["status"]
+                    child.save(update_fields=["title", "status", "workflow_status", "updated_at"])
                 else:
                     number = next_issue_number(issue.project_id)
                     prefix = issue.key.rsplit("-", 1)[0]
+                    child_values = status_for_issue(
+                        issue.workspace_id,
+                        issue.project_id,
+                        issue.reporter_id,
+                        {"status": subtask.get("status", Issue.Status.TODO)},
+                    )
 
                     Issue.objects.create(
                         workspace_id=issue.workspace_id,
@@ -253,10 +274,7 @@ def modify_issue(issue, values):
                         issue_type=Issue.Type.TASK,
                         parent=issue,
                         title=subtask["title"],
-                        status=subtask.get(
-                            "status",
-                            Issue.Status.TODO,
-                        ),
+                        **child_values,
                         is_draft=issue.is_draft,
                     )
 

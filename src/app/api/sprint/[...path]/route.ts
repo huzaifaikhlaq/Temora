@@ -42,7 +42,7 @@ function validPath(parts: string[], method: Method): boolean {
     }
 
     if (method === "POST") {
-      return ["start", "complete", "notes", "check-in", "burndown", "themes"].includes(action);
+      return ["start", "complete", "notes", "check-in", "burndown", "themes", "report-jobs"].includes(action);
     }
 
     if (method === "PATCH") {
@@ -50,6 +50,19 @@ function validPath(parts: string[], method: Method): boolean {
     }
 
     return false;
+  }
+
+  if (parts.length === 4 && parts[2] === "report-jobs" && UUID_RE.test(parts[3])) {
+    return method === "GET";
+  }
+
+  if (
+    parts.length === 5 &&
+    parts[2] === "report-jobs" &&
+    UUID_RE.test(parts[3])
+  ) {
+    return (parts[4] === "download" && method === "GET") ||
+      (parts[4] === "retry" && method === "POST");
   }
 
   if (parts.length === 4 && parts[2] === "notes" && UUID_RE.test(parts[3])) {
@@ -154,13 +167,17 @@ async function forward(request: NextRequest, context: Context, method: Method) {
 
     const type = upstream.headers.get("content-type") ?? "";
 
-    const isReport = method === "GET" && path[2] === "report" && upstream.ok;
+    const isReport =
+      method === "GET" &&
+      upstream.ok &&
+      (path[2] === "report" || (path[2] === "report-jobs" && path.at(-1) === "download"));
 
     if (
       isReport &&
       (type.includes("application/pdf") ||
         type.includes("text/markdown") ||
-        type.includes("text/csv"))
+        type.includes("text/csv") ||
+        (path[2] === "report-jobs" && type.includes("application/json")))
     ) {
       return new Response(upstream.body, {
         status: upstream.status,

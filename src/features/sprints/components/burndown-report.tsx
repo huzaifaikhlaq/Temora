@@ -53,6 +53,79 @@ type BurndownData = {
 const buttonClass =
   "inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-border/50 bg-white px-4 py-2 text-sm font-semibold text-foreground shadow-sm transition hover:bg-surface-low focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
+type ReportJob = {
+  id: string;
+  format: string;
+  status: "pending" | "processing" | "completed" | "failed";
+  error: string;
+  download_url: string | null;
+};
+
+function ReportDownloadButton({
+  sprintId,
+  format,
+  label,
+  icon,
+}: {
+  sprintId: string;
+  format: "burndown-csv" | "burndown-pdf";
+  label: string;
+  icon: string;
+}) {
+  const [job, setJob] = useState<ReportJob | null>(null);
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!job || (job.status !== "pending" && job.status !== "processing")) return;
+    const timer = window.setTimeout(() => {
+      sprintApi<ReportJob>(`sprints/${sprintId}/report-jobs/${job.id}`)
+        .then(setJob)
+        .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "Unable to check report status."));
+    }, 2000);
+    return () => window.clearTimeout(timer);
+  }, [job, sprintId]);
+
+  async function requestReport(retry = false) {
+    setSubmitting(true);
+    setError("");
+    try {
+      const next = retry && job
+        ? await sprintApi<ReportJob>(`sprints/${sprintId}/report-jobs/${job.id}/retry`, "POST", {})
+        : await sprintApi<ReportJob>(`sprints/${sprintId}/report-jobs`, "POST", { format });
+      setJob(next);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to start report generation.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  if (job?.status === "completed" && job.download_url) {
+    return (
+      <a href={job.download_url} className={buttonClass}>
+        <Icon name={icon} size={18} />
+        Download {label}
+      </a>
+    );
+  }
+
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <button type="button" className={buttonClass} disabled={submitting || job?.status === "pending" || job?.status === "processing"} onClick={() => void requestReport()}>
+        <Icon name={icon} size={18} />
+        {job?.status === "pending" || job?.status === "processing" ? "Generating…" : `Generate ${label}`}
+      </button>
+      {(error || job?.status === "failed") && (
+        <div className="text-xs text-red-700" role="status">
+          <span>{error || job?.error || "Report generation failed."}</span>
+          <button type="button" className="ml-2 underline" disabled={submitting} onClick={() => void requestReport(true)}>Retry</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function formatDate(value: string | null | undefined) {
   if (!value) return "—";
   const date = new Date(value.includes("T") ? value : value + "T00:00:00Z");
@@ -215,14 +288,8 @@ export function BurndownReport({ sprintId }: { sprintId: string }) {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <a href={`/api/sprint/sprints/${sprintId}/report?format=burndown-csv`} className={buttonClass}>
-            <Icon name="table_view" size={18} />
-            Download report CSV
-          </a>
-          <a href={`/api/sprint/sprints/${sprintId}/report?format=burndown-pdf`} className={buttonClass}>
-            <Icon name="picture_as_pdf" size={18} />
-            Export PDF
-          </a>
+          <ReportDownloadButton sprintId={sprintId} format="burndown-csv" label="CSV" icon="table_view" />
+          <ReportDownloadButton sprintId={sprintId} format="burndown-pdf" label="PDF" icon="picture_as_pdf" />
         </div>
       </header>
 

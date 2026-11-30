@@ -300,3 +300,23 @@ class WebhookEvent(models.Model):
     )
 
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class BillingAuditEvent(models.Model):
+    """Durable outbox record for subscription changes that need auditing."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workspace_id = models.UUIDField(db_index=True)
+    event_type = models.CharField(max_length=100, db_index=True)
+    payload = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+    published_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        indexes = [
+            models.Index(
+                fields=["published_at", "created_at"],
+                name="billing_audit_pending_idx",
+            ),
+        ]
