@@ -45,6 +45,7 @@ Other board, workflow, notification, webhook and report migrations are already p
 - **Billing:** `services/billing-service/.env.example`, `billing/models.py`, `billing/services.py`, `billing/tasks.py`, `billing/tests.py`, `billing/views.py`, `billing/migrations/0002_billingauditevent.py`, `config/settings.py`.
 - **Project and Workspace:** `services/project-service/.env.example`, `config/settings.py`, `projects/models.py`, `projects/services.py`, `projects/tests.py`, `projects/views.py`, `projects/requirements.txt`, `projects/management/commands/publish_project_events.py`, `projects/migrations/0003_projectevent.py`; `services/workspace-service/.env.example`, `config/settings.py`, `workspaces/tasks.py`, `workspaces/tests.py`, `workspaces/webhook_serializers.py`, `workspaces/webhook_views.py`.
 - **Frontend:** `src/app/(auth)/confirm/page.tsx`, `src/features/analytics/components/reports-page.tsx`, `src/features/billing/components/billing-page.tsx`, `src/features/integrations/components/integrations-page.tsx`, `src/features/projects/components/projects-directory.tsx`, `src/features/settings/components/audit-preview.tsx`, `src/features/workspace/components/workspace-manager.tsx`.
+- **Demo seeding:** `scripts/seed_demo.ps1` now falls back to Docker Desktop's standalone Compose plugin when `docker compose` is not registered as a CLI plugin.
 - **Workspace tests:** `services/workspace-service/workspaces/tests.py` includes a subscription-event-to-audit test.
 - `Dockerfile`, `.dockerignore` and `.github/workflows/{ci,images,deploy}.yml` were already present and reviewed; they are not changed by this working patch.
 
@@ -72,6 +73,8 @@ Python and Docker CLIs are not installed in this environment. Therefore Django t
 2. For Billing, set a Stripe test secret, Pro/Team test Price IDs and local Checkout return URLs. Run Stripe CLI forwarding to `localhost:8005/api/webhooks/stripe/`, then set the displayed webhook signing secret and restart Billing.
 3. Run `docker compose config`, then `docker compose up --build -d`, and inspect with `docker compose ps`. Never use `docker compose down -v` for routine cleanup.
 4. GitHub deployment requires a protected `production` environment plus `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_PORT`, `DEPLOY_PATH`, `DEPLOY_SSH_KEY` and `DEPLOY_KNOWN_HOSTS` secrets. The deploy workflow accepts a full commit SHA and verifies successful CI and image publication first.
+
+For the small development seed, start `identity`, `workspace`, `project` and `issue` with `TEMORA_ENVIRONMENT=development` and `TEMORA_SEEDING_ENABLED=true`, then run `.\scripts\seed_demo.ps1 -Size small -Seed 41`. This seed was not run in this environment: the Docker engine pipe denied access, Compose variables were missing from the root `.env`, and service PostgreSQL credentials differed. Set up the existing local environment files first; they were left untouched.
 
 Frontend-only checks from PowerShell:
 

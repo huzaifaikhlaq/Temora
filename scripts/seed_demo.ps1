@@ -24,6 +24,13 @@ if (-not $docker) {
 if (-not (Test-Path -LiteralPath $docker)) {
     throw "Docker CLI was not found at '$docker'."
 }
+$dockerCompose = (Get-Command docker-compose.exe -ErrorAction SilentlyContinue).Source
+if (-not $dockerCompose) {
+    $composePluginPath = Join-Path (Split-Path $docker) "..\cli-plugins\docker-compose.exe"
+    if (Test-Path -LiteralPath $composePluginPath) {
+        $dockerCompose = (Resolve-Path -LiteralPath $composePluginPath).Path
+    }
+}
 
 function Invoke-SeedPhase {
     param(
@@ -31,13 +38,20 @@ function Invoke-SeedPhase {
         [string[]]$Options = @(),
         [object]$Manifest = $null
     )
-    $arguments = @("compose", "exec", "-T", $Service, "python", "manage.py", "seed_demo", "--seed", "$Seed") + $Options
+    if ($dockerCompose) {
+        $composeCommand = $dockerCompose
+        $arguments = @("exec", "-T", $Service, "python", "manage.py", "seed_demo", "--seed", "$Seed") + $Options
+    }
+    else {
+        $composeCommand = $docker
+        $arguments = @("compose", "exec", "-T", $Service, "python", "manage.py", "seed_demo", "--seed", "$Seed") + $Options
+    }
     if ($Manifest) {
         $json = ConvertTo-Json -InputObject $Manifest -Depth 50 -Compress
         $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($json))
         $arguments += @("--manifest-base64", $encoded)
     }
-    $output = & $docker @arguments
+    $output = & $composeCommand @arguments
     $exitCode = $LASTEXITCODE
     if ($exitCode -ne 0) {
         throw "$Service seeder command failed with exit code $exitCode."
