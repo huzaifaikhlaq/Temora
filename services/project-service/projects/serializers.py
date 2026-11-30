@@ -1,7 +1,22 @@
 
 from rest_framework import serializers
 
-from .models import Project
+from .models import Board, Project
+
+
+class BoardSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Board
+        fields = [
+            "id", "workspace_id", "project", "name", "description",
+            "created_by", "is_default", "created_at", "updated_at",
+        ]
+        read_only_fields = ["id", "workspace_id", "project", "created_by", "is_default", "created_at", "updated_at"]
+
+
+class BoardWriteSerializer(serializers.Serializer):
+    name = serializers.CharField(min_length=2, max_length=100, trim_whitespace=True)
+    description = serializers.CharField(required=False, allow_blank=True, max_length=5000, default="")
 
 
 class ProjectSerializer(serializers.ModelSerializer):

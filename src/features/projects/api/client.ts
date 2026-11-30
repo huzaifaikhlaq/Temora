@@ -16,6 +16,18 @@ export interface Project {
   updated_at: string;
 }
 
+export interface ProjectBoard {
+  id: string;
+  workspace_id: string;
+  project: string;
+  name: string;
+  description: string;
+  created_by: string;
+  is_default: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
 export type CreateProjectInput = {
   name: string;
   description?: string;
@@ -31,7 +43,7 @@ const BASE = "/api/project";
 
 async function request<T>(
   path: string,
-  method: "GET" | "POST" | "PATCH" = "GET",
+  method: "GET" | "POST" | "PATCH" | "DELETE" = "GET",
   data?: unknown,
 ): Promise<T> {
   const response = await fetch(`${BASE}/${path}`, {
@@ -78,4 +90,16 @@ export const projectApi = {
 
   restore: (workspaceId: string, projectId: string) =>
     request<Project>(`${base(workspaceId)}/${projectId}/restore`, "POST"),
+
+  boards: (workspaceId: string, projectId: string) =>
+    request<ProjectBoard[]>(`${base(workspaceId)}/${projectId}/boards`),
+
+  createBoard: (workspaceId: string, projectId: string, data: Pick<ProjectBoard, "name" | "description">) =>
+    request<ProjectBoard>(`${base(workspaceId)}/${projectId}/boards`, "POST", data),
+
+  updateBoard: (workspaceId: string, projectId: string, boardId: string, data: Partial<Pick<ProjectBoard, "name" | "description">>) =>
+    request<ProjectBoard>(`${base(workspaceId)}/${projectId}/boards/${boardId}`, "PATCH", data),
+
+  deleteBoard: (workspaceId: string, projectId: string, boardId: string) =>
+    request<void>(`${base(workspaceId)}/${projectId}/boards/${boardId}`, "DELETE"),
 };

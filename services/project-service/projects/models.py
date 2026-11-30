@@ -72,3 +72,35 @@ class Project(models.Model):
 
     def __str__(self):
         return f"{self.key} - {self.name}"
+
+
+class Board(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workspace_id = models.UUIDField(db_index=True)
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="boards")
+    name = models.CharField(max_length=100)
+    description = models.TextField(blank=True, default="")
+    created_by = models.UUIDField(db_index=True)
+    is_default = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-is_default", "created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["project"],
+                condition=Q(is_default=True),
+                name="one_default_board_per_project",
+            ),
+        ]
+        indexes = [models.Index(fields=["workspace_id", "project"], name="board_project_scope_idx")]
+
+    def clean(self):
+        if self.project_id and self.workspace_id != self.project.workspace_id:
+            from django.core.exceptions import ValidationError
+
+            raise ValidationError({"workspace_id": "Board and project must belong to the same workspace."})
+
+    def __str__(self):
+        return f"{self.project.key} · {self.name}"

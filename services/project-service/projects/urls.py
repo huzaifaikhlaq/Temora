@@ -29,4 +29,14 @@ urlpatterns = [
         views.ProjectRestore.as_view(),
         name="project-restore",
     ),
+    path(
+        "workspaces/<uuid:workspace_id>/projects/<uuid:project_id>/boards/",
+        views.ProjectBoardCollection.as_view(),
+        name="project-boards",
+    ),
+    path(
+        "workspaces/<uuid:workspace_id>/projects/<uuid:project_id>/boards/<uuid:board_id>/",
+        views.ProjectBoardDetail.as_view(),
+        name="project-board-detail",
+    ),
 ]

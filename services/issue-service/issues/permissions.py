@@ -92,8 +92,8 @@ def require_scope(request,workspace_id,project_id,write=False,include_role=False
             "Restore the project before editing issues"
         )
 
-   if include_role:
-    return project, role
+    if include_role:
+        return project, role
 
     return project
 

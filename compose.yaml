@@ -172,6 +172,69 @@ services:
       project:
         condition: service_started
 
+  issue-event-publisher:
+    build:
+      context: ./services/issue-service
+    restart: unless-stopped
+    command: python manage.py publish_issue_events
+    env_file:
+      - ./services/issue-service/.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      issue:
+        condition: service_started
+
+  notification:
+    build:
+      context: ./services/notification-service
+    restart: unless-stopped
+    env_file:
+      - ./services/notification-service/.env
+    ports:
+      - "127.0.0.1:8006:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      identity:
+        condition: service_started
+      workspace:
+        condition: service_started
+
+  notification-worker:
+    build:
+      context: ./services/notification-service
+    restart: unless-stopped
+    command: celery -A config worker --loglevel=info --concurrency=2 -Q notifications
+    env_file:
+      - ./services/notification-service/.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      notification:
+        condition: service_started
+
+  notification-beat:
+    build:
+      context: ./services/notification-service
+    restart: unless-stopped
+    command: celery -A config beat --loglevel=info --schedule=/tmp/notification-celerybeat-schedule
+    env_file:
+      - ./services/notification-service/.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      notification:
+        condition: service_started
+
   sprint:
     build:
       context: ./services/sprint-service

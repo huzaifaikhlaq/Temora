@@ -5,7 +5,7 @@ from django.db import IntegrityError, transaction
 
 from rest_framework.exceptions import APIException
 
-from .models import Project
+from .models import Board, Project
 
 from .billing_client import (
     lock_workspace_quota,
@@ -50,12 +50,23 @@ def create_project(workspace_id, user_id, data, key=None):
                     current_count=current_count,
                 )
 
-                return Project.objects.create(
+                project = Project.objects.create(
                     workspace_id=workspace_id,
                     created_by=user_id,
                     key=generated_key,
                     **data,
                 )
+
+                Board.objects.create(
+                    workspace_id=workspace_id,
+                    project=project,
+                    name=f"{project.name} board"[:100],
+                    description="Default Kanban board",
+                    created_by=user_id,
+                    is_default=True,
+                )
+
+                return project
 
         except IntegrityError:
             continue

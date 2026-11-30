@@ -21,6 +21,7 @@ from .serializers import (
     IssueWriteSerializer,
 )
 from .services import insert_issue, modify_issue
+from .events import record_issue_event
 
 from .sprint_guard import validate_sprint_assignment
 
@@ -132,13 +133,17 @@ class IssueCollection(APIView):
             values.get("assignee_id"),
         )
 
-        issue = insert_issue(
-            workspace_id,
-            project_id,
-            project["key"],
-            request.user.id,
-            values,
-        )
+        with transaction.atomic():
+            issue = insert_issue(
+                workspace_id,
+                project_id,
+                project["key"],
+                request.user.id,
+                values,
+            )
+            record_issue_event("issue.created", issue, request.user.id)
+            if issue.assignee_id:
+                record_issue_event("issue.assigned", issue, request.user.id)
 
         return Response(
             IssueReadSerializer(issue).data,
@@ -207,7 +212,17 @@ class IssueDetail(APIView):
             values.get("assignee_id"),
         )
 
-        issue = modify_issue(issue, values)
+        previous = {
+            "status": issue.status,
+            "assignee_id": str(issue.assignee_id) if issue.assignee_id else None,
+        }
+        with transaction.atomic():
+            issue = modify_issue(issue, values)
+            record_issue_event("issue.updated", issue, request.user.id, previous)
+            if previous["status"] != issue.status:
+                record_issue_event("issue.status_changed", issue, request.user.id, previous)
+            if previous["assignee_id"] != (str(issue.assignee_id) if issue.assignee_id else None):
+                record_issue_event("issue.assigned", issue, request.user.id, previous)
 
         return Response(IssueReadSerializer(issue).data)
 
@@ -307,14 +322,16 @@ class IssueAttachments(APIView):
 
         mime = detect_mime(uploaded.name, uploaded)
 
-        attachment = IssueAttachment.objects.create(
-            issue=issue,
-            file=uploaded,
-            original_name=Path(uploaded.name).name[:255],
-            mime_type=mime,
-            size=uploaded.size,
-            uploaded_by=request.user.id,
-        )
+        with transaction.atomic():
+            attachment = IssueAttachment.objects.create(
+                issue=issue,
+                file=uploaded,
+                original_name=Path(uploaded.name).name[:255],
+                mime_type=mime,
+                size=uploaded.size,
+                uploaded_by=request.user.id,
+            )
+            record_issue_event("issue.attachment.created", issue, request.user.id, {"attachment_id": str(attachment.id)})
 
         return Response(
             AttachmentSerializer(attachment).data,
@@ -389,6 +406,7 @@ class IssueAttachmentDetail(APIView):
         )
 
         with transaction.atomic():
+            record_issue_event("issue.attachment.deleted", issue, request.user.id, {"attachment_id": str(attachment.id)})
             attachment.delete()
 
         attachment.file.delete(save=False)

@@ -30,6 +30,9 @@ class IssueReadSerializer(serializers.ModelSerializer):
     attachments = AttachmentSerializer(many=True, read_only=True)
     subtasks_completed = serializers.SerializerMethodField()
     assignee_id = serializers.UUIDField(required=False,allow_null=True)
+    workflow_status_id = serializers.UUIDField(read_only=True, allow_null=True)
+    workflow_status_name = serializers.CharField(source="workflow_status.name", read_only=True, allow_null=True)
+    workflow_status_category = serializers.CharField(source="workflow_status.category", read_only=True, allow_null=True)
 
     class Meta:
         model = Issue
@@ -37,6 +40,7 @@ class IssueReadSerializer(serializers.ModelSerializer):
             "id", "workspace_id", "project_id", "number",
             "key", "issue_type", "title", "description",
             "status", "priority", "assignee_id",
+            "workflow_status_id", "workflow_status_name", "workflow_status_category",
             "reporter_id","assignee_id", "sprint_id", "story_points",
             "epic_id", "parent_id", "components", "tags",
             "due_date", "is_draft", "archived_at",
@@ -94,6 +98,7 @@ class IssueWriteSerializer(serializers.Serializer):
         required=False,
         default=Issue.Status.TODO,
     )
+    workflow_status_id = serializers.UUIDField(required=False)
     priority = serializers.ChoiceField(
         choices=Issue.Priority.choices,
         required=False,

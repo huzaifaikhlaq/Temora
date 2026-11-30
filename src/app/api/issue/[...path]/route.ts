@@ -13,6 +13,21 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function validPath(p: string[]) {
   if (
+    [5, 6, 7].includes(p.length) &&
+    p[0] === "workspaces" &&
+    p[2] === "projects" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(p[1]) &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(p[3]) &&
+    p[4] === "workflow"
+  ) {
+    return (
+      p.length === 5 ||
+      (p.length === 6 && p[5] === "statuses") ||
+      (p.length === 7 && p[5] === "statuses" && uuid.test(p[6]))
+    );
+  }
+
+  if (
     ![5, 6, 7, 8].includes(p.length) ||
     p[0] !== "workspaces" ||
     p[2] !== "projects" ||
@@ -67,12 +82,15 @@ async function forward(request: NextRequest, context: Context, method: Method) {
   const commentList = path.length === 7 && path[6] === "comments";
 
   const commentDetail = path.length === 8 && path[6] === "comments";
+  const workflowRoot = path.length === 5 && path[4] === "workflow";
+  const workflowStatuses = path.length === 6 && path[4] === "workflow" && path[5] === "statuses";
+  const workflowStatusDetail = path.length === 7 && path[4] === "workflow" && path[5] === "statuses";
 
   const allowed =
-    (method === "GET" && (list || detail || download || commentList)) ||
-    (method === "POST" && (list || upload || commentList)) ||
-    (method === "PATCH" && (detail || commentDetail)) ||
-    (method === "DELETE" && (detail || download || commentDetail));
+    (method === "GET" && ((list && path[4] === "issues") || detail || download || commentList || workflowRoot || workflowStatuses)) ||
+    (method === "POST" && ((list && path[4] === "issues") || upload || commentList || workflowStatuses)) ||
+    (method === "PATCH" && (detail || commentDetail || workflowStatusDetail)) ||
+    (method === "DELETE" && (detail || download || commentDetail || workflowStatusDetail));
 
   if (!allowed) {
     return failure("Method not allowed", 405);
