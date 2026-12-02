@@ -9,7 +9,8 @@ type Method = "GET" | "POST" | "PATCH";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function validPath(path: string[]) {
-  if (path[0] !== "workspaces" || !uuid.test(path[1] ?? "") || path[2] !== "notifications") return false;
+  if (path[0] !== "workspaces" || !uuid.test(path[1] ?? "") || path[2] !== "notifications")
+    return false;
   if (path.length === 3) return true;
   if (path.length === 4) return ["unread-count", "read-all"].includes(path[3]);
   return path.length === 5 && uuid.test(path[3]) && path[4] === "read";
@@ -27,7 +28,8 @@ async function forward(request: NextRequest, context: Context, method: Method) {
   if (!session) return failure("Not authenticated", 401);
   const base = process.env.NOTIFICATION_API_URL;
   if (!base) return failure("NOTIFICATION_API_URL is missing", 503);
-  const suffix = method === "GET" && path.length === 3 ? `?${new URL(request.url).searchParams.toString()}` : "";
+  const suffix =
+    method === "GET" && path.length === 3 ? `?${new URL(request.url).searchParams.toString()}` : "";
   try {
     const upstream = await fetch(`${base.replace(/\/$/, "")}/api/${path.join("/")}/${suffix}`, {
       method,
@@ -37,7 +39,8 @@ async function forward(request: NextRequest, context: Context, method: Method) {
     });
     if (upstream.status === 204) return new NextResponse(null, { status: 204 });
     const contentType = upstream.headers.get("content-type");
-    if (!contentType?.includes("application/json")) return failure("Invalid notification service response", 502);
+    if (!contentType?.includes("application/json"))
+      return failure("Invalid notification service response", 502);
     const response = new NextResponse(await upstream.text(), {
       status: upstream.status,
       headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
