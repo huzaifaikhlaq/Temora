@@ -111,8 +111,8 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     def __str__(self):
         return self.email
-    
-        def save(self, *args, **kwargs):
+
+    def save(self, *args, **kwargs):
         if not self.username:
             prefix = slugify(self.full_name)[:30].strip("-")
             prefix = prefix or "user"
