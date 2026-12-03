@@ -5,6 +5,7 @@ from django.utils import timezone
 
 
 class NotificationEvent(models.Model):
+    
     class Status(models.TextChoices):
         PENDING = "pending", "Pending"
         PROCESSED = "processed", "Processed"
