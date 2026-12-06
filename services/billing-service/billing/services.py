@@ -34,33 +34,20 @@ def start_checkout(workspace_id, user_id, plan_code):
         is_active=True,
     ).first()
 
-    if (
-        not plan
-        or plan.code not in ["pro", "team"]
-        or not plan.provider_price_id
-    ):
-        raise ValidationError(
-            {"plan": "This plan is not available for checkout."}
-        )
+    if not plan or plan.code not in ["pro", "team"] or not plan.provider_price_id:
+        raise ValidationError({"plan": "This plan is not available for checkout."})
 
     subscription = get_subscription(workspace_id)
 
     with transaction.atomic():
 
-        subscription = (
-            Subscription.objects
-            .select_for_update()
-            .get(pk=subscription.pk)
-        )
+        subscription = Subscription.objects.select_for_update().get(pk=subscription.pk)
 
         if (
             subscription.provider_subscription_id
-            and subscription.status
-                != Subscription.Status.CANCELED
+            and subscription.status != Subscription.Status.CANCELED
         ):
-            raise BillingConflict(
-                "This workspace already has a paid subscription."
-            )
+            raise BillingConflict("This workspace already has a paid subscription.")
 
         existing = CheckoutAttempt.objects.filter(
             subscription=subscription,
@@ -82,9 +69,7 @@ def start_checkout(workspace_id, user_id, plan_code):
             ):
                 attempt = existing
             else:
-                raise BillingConflict(
-                    "Resolve or cancel the existing checkout first."
-                )
+                raise BillingConflict("Resolve or cancel the existing checkout first.")
 
         else:
             attempt = CheckoutAttempt.objects.create(
@@ -179,17 +164,17 @@ def apply_provider_subscription(subscription, data, actor_id=None):
 
     subscription.current_period_start = (
         datetime.fromtimestamp(period_start, tz=datetime_timezone.utc)
-        if period_start else None
+        if period_start
+        else None
     )
 
     subscription.current_period_end = (
         datetime.fromtimestamp(period_end, tz=datetime_timezone.utc)
-        if period_end else None
+        if period_end
+        else None
     )
 
-    subscription.cancel_at_period_end = bool(
-        data.get("cancel_at_period_end")
-    )
+    subscription.cancel_at_period_end = bool(data.get("cancel_at_period_end"))
 
     canceled_at = data.get("canceled_at")
 
@@ -244,11 +229,7 @@ def sync_provider_subscription(provider_id):
 
     with transaction.atomic():
 
-        subscription = (
-            Subscription.objects
-            .select_for_update()
-            .get(pk=row.pk)
-        )
+        subscription = Subscription.objects.select_for_update().get(pk=row.pk)
 
         if subscription.provider_subscription_id != provider_id:
             return
@@ -282,25 +263,25 @@ def sync_provider_transaction(transaction_id):
         local_subscription_id = attempt.subscription_id
 
     else:
-        previous_checkout = CheckoutAttempt.objects.filter(
-            provider_subscription_id=provider_subscription_id,
-            status=CheckoutAttempt.Status.COMPLETED,
-        ).first() if provider_subscription_id else None
+        previous_checkout = (
+            CheckoutAttempt.objects.filter(
+                provider_subscription_id=provider_subscription_id,
+                status=CheckoutAttempt.Status.COMPLETED,
+            ).first()
+            if provider_subscription_id
+            else None
+        )
 
         if previous_checkout is None:
-            raise BillingConflict(
-                "Transaction is not linked to a known subscription."
-            )
+            raise BillingConflict("Transaction is not linked to a known subscription.")
 
         local_subscription_id = previous_checkout.subscription_id
         audit_actor_id = previous_checkout.created_by
 
     with transaction.atomic():
 
-        subscription = (
-            Subscription.objects
-            .select_for_update()
-            .get(pk=local_subscription_id)
+        subscription = Subscription.objects.select_for_update().get(
+            pk=local_subscription_id
         )
 
         # Refetch while holding the workspace billing lock.
@@ -319,10 +300,7 @@ def sync_provider_transaction(transaction_id):
 
             attempt.refresh_from_db()
 
-            if (
-                state == "expired"
-                and attempt.status == CheckoutAttempt.Status.OPEN
-            ):
+            if state == "expired" and attempt.status == CheckoutAttempt.Status.OPEN:
                 attempt.status = CheckoutAttempt.Status.CANCELED
                 attempt.save(update_fields=["status", "updated_at"])
 
@@ -338,18 +316,16 @@ def sync_provider_transaction(transaction_id):
 
                 if (
                     len(items) != 1
-                    or items[0]["price"]["id"]
-                        != attempt.expected_price_id
+                    or items[0]["price"]["id"] != attempt.expected_price_id
                     or items[0]["quantity"] != 1
                 ):
                     raise ValueError("Checkout price mismatch")
 
                 if (
                     subscription.provider_subscription_id
-                    and subscription.status
-                        != Subscription.Status.CANCELED
+                    and subscription.status != Subscription.Status.CANCELED
                     and subscription.provider_subscription_id
-                        != provider_subscription_id
+                    != provider_subscription_id
                 ):
                     raise BillingConflict(
                         "A different paid subscription already exists."
@@ -360,9 +336,7 @@ def sync_provider_transaction(transaction_id):
                     "sub",
                 )
 
-                subscription.provider_subscription_id = (
-                    provider_subscription_id
-                )
+                subscription.provider_subscription_id = provider_subscription_id
 
                 subscription_data = stripe.get_subscription(
                     provider_subscription_id,
@@ -374,9 +348,7 @@ def sync_provider_transaction(transaction_id):
                     actor_id=audit_actor_id,
                 )
 
-                attempt.provider_subscription_id = (
-                    provider_subscription_id
-                )
+                attempt.provider_subscription_id = provider_subscription_id
 
                 attempt.status = CheckoutAttempt.Status.COMPLETED
 
@@ -387,8 +359,7 @@ def sync_provider_transaction(transaction_id):
 
         if (
             provider_subscription_id
-            and subscription.provider_subscription_id
-                == provider_subscription_id
+            and subscription.provider_subscription_id == provider_subscription_id
         ):
             current_data = stripe.get_subscription(
                 provider_subscription_id,
@@ -399,7 +370,6 @@ def sync_provider_transaction(transaction_id):
                 current_data,
                 actor_id=audit_actor_id,
             )
-
 
 
 def sync_provider_invoice(invoice_id):
@@ -426,11 +396,7 @@ def sync_provider_invoice(invoice_id):
         return
 
     with transaction.atomic():
-        subscription = (
-            Subscription.objects
-            .select_for_update()
-            .get(pk=row.pk)
-        )
+        subscription = Subscription.objects.select_for_update().get(pk=row.pk)
         if subscription.provider_subscription_id != provider_subscription_id:
             return
 
@@ -446,7 +412,8 @@ def sync_provider_invoice(invoice_id):
                 "status": data.get("status") or "open",
                 "billed_at": (
                     datetime.fromtimestamp(paid_at, tz=datetime_timezone.utc)
-                    if paid_at else None
+                    if paid_at
+                    else None
                 ),
             },
         )
@@ -458,11 +425,7 @@ def schedule_cancellation(workspace_id, actor_id=None):
 
     with transaction.atomic():
 
-        subscription = (
-            Subscription.objects
-            .select_for_update()
-            .get(pk=row.pk)
-        )
+        subscription = Subscription.objects.select_for_update().get(pk=row.pk)
 
         if not subscription.provider_subscription_id:
             raise ValidationError("No paid subscription exists.")
@@ -474,9 +437,7 @@ def schedule_cancellation(workspace_id, actor_id=None):
         apply_provider_subscription(subscription, current)
 
         if subscription.status != Subscription.Status.ACTIVE:
-            raise ValidationError(
-                "Only an active subscription can be canceled here."
-            )
+            raise ValidationError("Only an active subscription can be canceled here.")
 
         if subscription.cancel_at_period_end:
             return subscription
@@ -498,11 +459,7 @@ def remove_scheduled_cancellation(workspace_id, actor_id=None):
 
     with transaction.atomic():
 
-        subscription = (
-            Subscription.objects
-            .select_for_update()
-            .get(pk=row.pk)
-        )
+        subscription = Subscription.objects.select_for_update().get(pk=row.pk)
 
         if not subscription.provider_subscription_id:
             raise ValidationError("No paid subscription exists.")
@@ -536,11 +493,7 @@ def abandon_checkout(workspace_id):
 
     with transaction.atomic():
 
-        subscription = (
-            Subscription.objects
-            .select_for_update()
-            .get(pk=row.pk)
-        )
+        subscription = Subscription.objects.select_for_update().get(pk=row.pk)
 
         attempt = CheckoutAttempt.objects.filter(
             subscription=subscription,
@@ -561,9 +514,7 @@ def abandon_checkout(workspace_id):
         )
 
         if data.get("payment_status") == "paid" or data["status"] == "complete":
-            raise BillingConflict(
-                "Payment is being processed or already completed."
-            )
+            raise BillingConflict("Payment is being processed or already completed.")
 
         if data["status"] != "expired":
             data = stripe.cancel_checkout(
@@ -571,9 +522,7 @@ def abandon_checkout(workspace_id):
             )
 
         if data["status"] != "expired":
-            raise BillingConflict(
-                "Checkout cancellation was not confirmed."
-            )
+            raise BillingConflict("Checkout cancellation was not confirmed.")
 
         attempt.status = CheckoutAttempt.Status.CANCELED
 

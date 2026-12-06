@@ -199,9 +199,7 @@ class CheckoutAttempt(models.Model):
         constraints = [
             models.UniqueConstraint(
                 fields=["subscription"],
-                condition=Q(
-                    status__in=["creating", "open"]
-                ),
+                condition=Q(status__in=["creating", "open"]),
                 name="one_open_billing_checkout",
             ),
         ]

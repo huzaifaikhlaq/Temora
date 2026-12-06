@@ -17,9 +17,7 @@ class PlanSerializer(serializers.ModelSerializer):
     def get_checkout_available(self, obj):
 
         return bool(
-            obj.is_active
-            and obj.provider_price_id
-            and obj.code in ["pro", "team"]
+            obj.is_active and obj.provider_price_id and obj.code in ["pro", "team"]
         )
 
     class Meta:
@@ -53,9 +51,7 @@ class SubscriptionSerializer(serializers.ModelSerializer):
 
     def get_effective_plan(self, obj):
 
-        return PlanSerializer(
-            effective_plan(obj)
-        ).data
+        return PlanSerializer(effective_plan(obj)).data
 
     def get_can_manage(self, obj):
 
@@ -64,8 +60,7 @@ class SubscriptionSerializer(serializers.ModelSerializer):
     def get_has_paid_subscription(self, obj):
 
         return bool(
-            obj.provider_subscription_id
-            and obj.status != Subscription.Status.CANCELED
+            obj.provider_subscription_id and obj.status != Subscription.Status.CANCELED
         )
 
     def get_pending_checkout(self, obj):
