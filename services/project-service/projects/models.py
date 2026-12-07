@@ -1,4 +1,3 @@
-
 import uuid
 
 from django.db import models
@@ -77,7 +76,9 @@ class Project(models.Model):
 class Board(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     workspace_id = models.UUIDField(db_index=True)
-    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="boards")
+    project = models.ForeignKey(
+        Project, on_delete=models.CASCADE, related_name="boards"
+    )
     name = models.CharField(max_length=100)
     description = models.TextField(blank=True, default="")
     created_by = models.UUIDField(db_index=True)
@@ -94,13 +95,19 @@ class Board(models.Model):
                 name="one_default_board_per_project",
             ),
         ]
-        indexes = [models.Index(fields=["workspace_id", "project"], name="board_project_scope_idx")]
+        indexes = [
+            models.Index(
+                fields=["workspace_id", "project"], name="board_project_scope_idx"
+            )
+        ]
 
     def clean(self):
         if self.project_id and self.workspace_id != self.project.workspace_id:
             from django.core.exceptions import ValidationError
 
-            raise ValidationError({"workspace_id": "Board and project must belong to the same workspace."})
+            raise ValidationError(
+                {"workspace_id": "Board and project must belong to the same workspace."}
+            )
 
     def __str__(self):
         return f"{self.project.key} · {self.name}"
