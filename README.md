@@ -53,6 +53,24 @@ The `database-init` service creates a missing service database without dropping 
 
 Open [http://localhost:3000](http://localhost:3000). API containers are also bound to loopback for local development. Do not run `docker compose down -v` unless you intend to remove persistent data.
 
+## Add a small demo seed
+
+The idempotent demo seeder adds 20 demo users, 3 workspaces, 12 projects, and 100 base issues. After configuring the local environment and starting the Identity, Workspace, Project, and Issue services, enable the development-only guard in the same PowerShell session and run:
+
+```powershell
+$env:TEMORA_ENVIRONMENT = 'development'
+$env:TEMORA_SEEDING_ENABLED = 'true'
+$composePlugin = 'C:\Program Files\Docker\Docker\resources\cli-plugins\docker-compose.exe'
+if (Test-Path -LiteralPath $composePlugin) {
+    & $composePlugin up -d --build identity workspace project issue
+} else {
+    docker compose up -d --build identity workspace project issue
+}
+.\scripts\seed_demo.ps1 -Size small -Seed 41
+```
+
+To show the generated workspaces to your own account, also pass `-AdditionalMemberId '<your-user-uuid>'`. See [development-seeding.md](docs/development-seeding.md) for identity lookup, larger seed sizes, dry runs, and generated-only cleanup. The seed does not create sprints, comments, or notifications.
+
 ## Frontend-only development
 
 Use Node.js 22 and pnpm 11. Copy `.env.example` to `.env.local`, install dependencies, and start Next.js:

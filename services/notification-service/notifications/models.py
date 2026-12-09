@@ -5,6 +5,7 @@ from django.utils import timezone
 
 
 class NotificationEvent(models.Model):
+
     class Status(models.TextChoices):
         PENDING = "pending", "Pending"
         PROCESSED = "processed", "Processed"
@@ -13,7 +14,9 @@ class NotificationEvent(models.Model):
     event_id = models.CharField(max_length=100, primary_key=True)
     event_type = models.CharField(max_length=100)
     payload = models.JSONField(default=dict)
-    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING, db_index=True)
+    status = models.CharField(
+        max_length=12, choices=Status.choices, default=Status.PENDING, db_index=True
+    )
     attempts = models.PositiveSmallIntegerField(default=0)
     next_attempt_at = models.DateTimeField(default=timezone.now, db_index=True)
     last_error = models.CharField(max_length=200, blank=True, default="")
@@ -37,9 +40,17 @@ class Notification(models.Model):
     class Meta:
         ordering = ["-created_at", "-id"]
         constraints = [
-            models.UniqueConstraint(fields=["event_id", "recipient_id", "notification_type"], name="unique_notification_event_recipient_type"),
+            models.UniqueConstraint(
+                fields=["event_id", "recipient_id", "notification_type"],
+                name="unique_notification_event_recipient_type",
+            ),
         ]
-        indexes = [models.Index(fields=["workspace_id", "recipient_id", "is_read", "-created_at"], name="notification_user_inbox_idx")]
+        indexes = [
+            models.Index(
+                fields=["workspace_id", "recipient_id", "is_read", "-created_at"],
+                name="notification_user_inbox_idx",
+            )
+        ]
 
 
 class NotificationCursor(models.Model):

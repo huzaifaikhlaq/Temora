@@ -19,8 +19,7 @@ class DemoProjectSeederTests(TestCase):
             "issue_count": 100,
             "users": [],
             "workspaces": [
-                self._workspace(str(uuid.uuid4()), index)
-                for index in range(3)
+                self._workspace(str(uuid.uuid4()), index) for index in range(3)
             ],
         }
 
@@ -35,7 +34,9 @@ class DemoProjectSeederTests(TestCase):
 
     def seed(self):
         stdout = StringIO()
-        with patch.dict(os.environ, {"TEMORA_SEEDING_ENABLED": "true", "TEMORA_ENVIRONMENT": "test"}):
+        with patch.dict(
+            os.environ, {"TEMORA_SEEDING_ENABLED": "true", "TEMORA_ENVIRONMENT": "test"}
+        ):
             with patch.object(sys, "stdin", StringIO(json.dumps(self.payload))):
                 call_command("seed_demo", seed=41, stdout=stdout)
         return json.loads(stdout.getvalue())
@@ -44,7 +45,12 @@ class DemoProjectSeederTests(TestCase):
         first = self.seed()
         second = self.seed()
         self.assertEqual(len(first["projects"]), 12)
-        self.assertEqual(Project.objects.filter(description__startswith="[temora-demo-seed:41]").count(), 12)
+        self.assertEqual(
+            Project.objects.filter(
+                description__startswith="[temora-demo-seed:41]"
+            ).count(),
+            12,
+        )
         for project_data in second["projects"]:
             project = Project.objects.get(id=project_data["id"])
             self.assertEqual(str(project.workspace_id), project_data["workspace_id"])
@@ -60,7 +66,13 @@ class DemoProjectSeederTests(TestCase):
             key="REALPROJECT",
             name="A real project",
         )
-        with patch.dict(os.environ, {"TEMORA_SEEDING_ENABLED": "true", "TEMORA_ENVIRONMENT": "test"}):
+        with patch.dict(
+            os.environ, {"TEMORA_SEEDING_ENABLED": "true", "TEMORA_ENVIRONMENT": "test"}
+        ):
             call_command("seed_demo", seed=41, cleanup=True, stdout=StringIO())
-        self.assertFalse(Project.objects.filter(description__startswith="[temora-demo-seed:41]").exists())
+        self.assertFalse(
+            Project.objects.filter(
+                description__startswith="[temora-demo-seed:41]"
+            ).exists()
+        )
         self.assertTrue(Project.objects.filter(id=genuine.id).exists())

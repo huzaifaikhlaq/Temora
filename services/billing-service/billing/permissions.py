@@ -37,10 +37,7 @@ def require_workspace_access(
 
     try:
         response = requests.get(
-            (
-                f"{settings.WORKSPACE_API_URL}"
-                f"/api/workspaces/{workspace_id}/"
-            ),
+            (f"{settings.WORKSPACE_API_URL}" f"/api/workspaces/{workspace_id}/"),
             headers={
                 "Authorization": f"Bearer {token}",
                 "Accept": "application/json",
@@ -82,9 +79,7 @@ def require_workspace_access(
         raise WorkspaceUnavailable()
 
     if owner_only and role != "owner":
-        raise PermissionDenied(
-            "Only the workspace owner can manage billing."
-        )
+        raise PermissionDenied("Only the workspace owner can manage billing.")
 
     return role
 

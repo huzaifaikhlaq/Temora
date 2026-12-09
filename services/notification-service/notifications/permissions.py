@@ -1,7 +1,12 @@
 import requests
 
 from django.conf import settings
-from rest_framework.exceptions import APIException, AuthenticationFailed, NotFound, PermissionDenied
+from rest_framework.exceptions import (
+    APIException,
+    AuthenticationFailed,
+    NotFound,
+    PermissionDenied,
+)
 
 
 class WorkspaceUnavailable(APIException):
@@ -17,7 +22,8 @@ def require_workspace_access(request, workspace_id):
         response = requests.get(
             f"{settings.WORKSPACE_API_URL}/api/workspaces/{workspace_id}/",
             headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
-            timeout=(2, 5), allow_redirects=False,
+            timeout=(2, 5),
+            allow_redirects=False,
         )
     except requests.RequestException as exc:
         raise WorkspaceUnavailable() from exc

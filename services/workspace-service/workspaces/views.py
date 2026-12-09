@@ -1,4 +1,3 @@
-
 from django.db import transaction
 from django.db.models import Q
 from django.http import Http404
@@ -46,11 +45,7 @@ from .services import (
 def serialize_workspace(workspace, membership):
     return WorkspaceSerializer(
         workspace,
-        context={
-            "roles": {
-                workspace.id: membership.role
-            }
-        },
+        context={"roles": {workspace.id: membership.role}},
     ).data
 
 
@@ -67,24 +62,23 @@ class WorkspaceListCreate(APIView):
 
     def get(self, request):
         memberships = list(
-            Membership.objects
-            .filter(user_id=request.user.id)
+            Membership.objects.filter(user_id=request.user.id)
             .select_related("workspace")
             .order_by("workspace__name")
         )
 
-        return Response([
-            serialize_workspace(
-                membership.workspace,
-                membership,
-            )
-            for membership in memberships
-        ])
+        return Response(
+            [
+                serialize_workspace(
+                    membership.workspace,
+                    membership,
+                )
+                for membership in memberships
+            ]
+        )
 
     def post(self, request):
-        serializer = WorkspaceCreateSerializer(
-            data=request.data
-        )
+        serializer = WorkspaceCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
         workspace = create_workspace(
@@ -151,9 +145,7 @@ class WorkspaceDetail(APIView):
             workspace_id,
         )
 
-        return Response(
-            serialize_workspace(workspace, membership)
-        )
+        return Response(serialize_workspace(workspace, membership))
 
     def delete(self, request, workspace_id):
         require_role(
@@ -178,13 +170,11 @@ class WorkspaceMembers(APIView):
     def get(self, request, workspace_id):
         get_membership(request.user, workspace_id)
 
-        members = Membership.objects.filter(
-            workspace_id=workspace_id
-        ).order_by("joined_at")
-
-        return Response(
-            MembershipSerializer(members, many=True).data
+        members = Membership.objects.filter(workspace_id=workspace_id).order_by(
+            "joined_at"
         )
+
+        return Response(MembershipSerializer(members, many=True).data)
 
 
 class WorkspaceInvitations(APIView):
@@ -225,9 +215,7 @@ class WorkspaceInvitations(APIView):
             actor_membership.role == Membership.Role.ADMIN
             and data["role"] == Membership.Role.ADMIN
         ):
-            raise PermissionDenied(
-                "Only owners can invite admins."
-            )
+            raise PermissionDenied("Only owners can invite admins.")
 
         workspace = actor_membership.workspace
 
@@ -248,9 +236,7 @@ class InvitationAccept(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
-        serializer = AcceptInvitationSerializer(
-            data=request.data
-        )
+        serializer = AcceptInvitationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
         membership = accept_invitation(
@@ -278,9 +264,7 @@ class InvitationRevoke(APIView):
             id=invitation_id,
             workspace_id=workspace_id,
             status=Invitation.Status.PENDING,
-        ).update(
-            status=Invitation.Status.REVOKED
-        )
+        ).update(status=Invitation.Status.REVOKED)
 
         if not updated:
             raise NotFound("Invitation not found.")
@@ -292,9 +276,7 @@ class MemberDetail(APIView):
     permission_classes = [IsAuthenticated]
 
     def patch(self, request, workspace_id, member_id):
-        serializer = RoleUpdateSerializer(
-            data=request.data
-        )
+        serializer = RoleUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
         with transaction.atomic():
@@ -305,8 +287,7 @@ class MemberDetail(APIView):
             )
 
             target = (
-                Membership.objects
-                .select_for_update()
+                Membership.objects.select_for_update()
                 .filter(
                     pk=member_id,
                     workspace_id=workspace_id,
@@ -318,9 +299,7 @@ class MemberDetail(APIView):
                 raise NotFound("Member not found.")
 
             if not can_manage_member(actor, target):
-                raise PermissionDenied(
-                    "You cannot manage this member."
-                )
+                raise PermissionDenied("You cannot manage this member.")
 
             new_role = serializer.validated_data["role"]
 
@@ -328,9 +307,7 @@ class MemberDetail(APIView):
                 actor.role == Membership.Role.ADMIN
                 and new_role == Membership.Role.ADMIN
             ):
-                raise PermissionDenied(
-                    "Only owners can promote admins."
-                )
+                raise PermissionDenied("Only owners can promote admins.")
 
             previous_role = target.role
             target.role = new_role
@@ -345,9 +322,7 @@ class MemberDetail(APIView):
                 new_values={"user_id": str(target.user_id), "role": target.role},
             )
 
-        return Response(
-            MembershipSerializer(target).data
-        )
+        return Response(MembershipSerializer(target).data)
 
     def delete(self, request, workspace_id, member_id):
         with transaction.atomic():
@@ -358,8 +333,7 @@ class MemberDetail(APIView):
             )
 
             target = (
-                Membership.objects
-                .select_for_update()
+                Membership.objects.select_for_update()
                 .filter(
                     pk=member_id,
                     workspace_id=workspace_id,
@@ -371,9 +345,7 @@ class MemberDetail(APIView):
                 raise NotFound("Member not found.")
 
             if not can_manage_member(actor, target):
-                raise PermissionDenied(
-                    "You cannot remove this member."
-                )
+                raise PermissionDenied("You cannot remove this member.")
 
             record_audit(
                 workspace=target.workspace,
@@ -394,8 +366,7 @@ class LeaveWorkspace(APIView):
     def post(self, request, workspace_id):
         with transaction.atomic():
             membership = (
-                Membership.objects
-                .select_for_update()
+                Membership.objects.select_for_update()
                 .filter(
                     workspace_id=workspace_id,
                     user_id=request.user.id,
@@ -407,9 +378,7 @@ class LeaveWorkspace(APIView):
                 raise NotFound("Workspace not found.")
 
             if membership.role == Membership.Role.OWNER:
-                raise PermissionDenied(
-                    "Owner cannot leave the workspace."
-                )
+                raise PermissionDenied("Owner cannot leave the workspace.")
 
             record_audit(
                 workspace=membership.workspace,
@@ -417,7 +386,10 @@ class LeaveWorkspace(APIView):
                 action="membership.left",
                 resource_type="membership",
                 resource_id=membership.id,
-                previous_values={"user_id": str(membership.user_id), "role": membership.role},
+                previous_values={
+                    "user_id": str(membership.user_id),
+                    "role": membership.role,
+                },
             )
             membership.delete()
 

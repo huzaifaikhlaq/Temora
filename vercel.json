@@ -1,0 +1,84 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "app": {
+      "root": ".",
+      "framework": "nextjs",
+      "bindings": [
+        { "type": "service", "service": "billing-service", "format": "url", "env": "BILLING_API_URL" },
+        { "type": "service", "service": "identity-service", "format": "url", "env": "IDENTITY_API_URL" },
+        { "type": "service", "service": "issue-service", "format": "url", "env": "ISSUE_API_URL" },
+        { "type": "service", "service": "notification-service", "format": "url", "env": "NOTIFICATION_API_URL" },
+        { "type": "service", "service": "project-service", "format": "url", "env": "PROJECT_API_URL" },
+        { "type": "service", "service": "sprint-service", "format": "url", "env": "SPRINT_API_URL" },
+        { "type": "service", "service": "workspace-service", "format": "url", "env": "WORKSPACE_API_URL" }
+      ]
+    },
+    "billing-service": {
+      "root": "services/billing-service",
+      "framework": "django",
+      "bindings": [
+        { "type": "service", "service": "identity-service", "format": "url", "env": "IDENTITY_API_URL" },
+        { "type": "service", "service": "workspace-service", "format": "url", "env": "WORKSPACE_API_URL" }
+      ]
+    },
+    "identity-service": {
+      "root": "services/identity-service",
+      "framework": "django"
+    },
+    "issue-service": {
+      "root": "services/issue-service",
+      "framework": "django",
+      "bindings": [
+        { "type": "service", "service": "identity-service", "format": "url", "env": "IDENTITY_API_URL" },
+        { "type": "service", "service": "workspace-service", "format": "url", "env": "WORKSPACE_API_URL" },
+        { "type": "service", "service": "project-service", "format": "url", "env": "PROJECT_API_URL" },
+        { "type": "service", "service": "sprint-service", "format": "url", "env": "SPRINT_API_URL" },
+        { "type": "service", "service": "billing-service", "format": "url", "env": "BILLING_API_URL" }
+      ]
+    },
+    "notification-service": {
+      "root": "services/notification-service",
+      "framework": "django",
+      "bindings": [
+        { "type": "service", "service": "identity-service", "format": "url", "env": "IDENTITY_API_URL" },
+        { "type": "service", "service": "workspace-service", "format": "url", "env": "WORKSPACE_API_URL" }
+      ]
+    },
+    "project-service": {
+      "root": "services/project-service",
+      "framework": "django",
+      "bindings": [
+        { "type": "service", "service": "identity-service", "format": "url", "env": "IDENTITY_API_URL" },
+        { "type": "service", "service": "workspace-service", "format": "url", "env": "WORKSPACE_API_URL" },
+        { "type": "service", "service": "billing-service", "format": "url", "env": "BILLING_API_URL" }
+      ]
+    },
+    "sprint-service": {
+      "root": "services/sprint-service",
+      "framework": "django",
+      "bindings": [
+        { "type": "service", "service": "identity-service", "format": "url", "env": "IDENTITY_API_URL" },
+        { "type": "service", "service": "workspace-service", "format": "url", "env": "WORKSPACE_API_URL" },
+        { "type": "service", "service": "project-service", "format": "url", "env": "PROJECT_API_URL" },
+        { "type": "service", "service": "issue-service", "format": "url", "env": "ISSUE_API_URL" }
+      ]
+    },
+    "workspace-service": {
+      "root": "services/workspace-service",
+      "framework": "django",
+      "bindings": [
+        { "type": "service", "service": "identity-service", "format": "url", "env": "IDENTITY_API_URL" },
+        { "type": "service", "service": "billing-service", "format": "url", "env": "BILLING_API_URL" }
+      ]
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": {
+        "service": "app"
+      }
+    }
+  ]
+}

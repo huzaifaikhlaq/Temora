@@ -1,4 +1,3 @@
-
 import uuid
 import requests
 
@@ -54,9 +53,7 @@ class IdentityAuthentication(BaseAuthentication):
             return None
 
         if len(parts) != 2 or parts[0].lower() != b"bearer":
-            raise AuthenticationFailed(
-                "Invalid Authorization header."
-            )
+            raise AuthenticationFailed("Invalid Authorization header.")
 
         try:
             token = parts[1].decode("ascii")
@@ -92,9 +89,7 @@ class IdentityAuthentication(BaseAuthentication):
             raise IdentityUnavailable()
 
         if payload.get("active") is not True:
-            raise AuthenticationFailed(
-                "Invalid or expired session."
-            )
+            raise AuthenticationFailed("Invalid or expired session.")
 
         try:
             user = IdentityUser(payload["user"])
@@ -102,9 +97,7 @@ class IdentityAuthentication(BaseAuthentication):
             raise IdentityUnavailable()
 
         if not user.is_active or not user.email_verified:
-            raise AuthenticationFailed(
-                "Account unavailable."
-            )
+            raise AuthenticationFailed("Account unavailable.")
 
         return user, token
 
