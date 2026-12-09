@@ -4,7 +4,6 @@ import os
 from pathlib import Path
 from django.core.exceptions import ImproperlyConfigured
 
-
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
@@ -12,9 +11,7 @@ def required(name):
     value = os.environ.get(name)
 
     if not value:
-        raise ImproperlyConfigured(
-            f"Missing required environment variable: {name}"
-        )
+        raise ImproperlyConfigured(f"Missing required environment variable: {name}")
 
     return value
 
@@ -27,10 +24,7 @@ DEBUG = os.getenv("DEBUG", "false").lower() == "true"
 
 ALLOWED_HOSTS = [
     host.strip()
-    for host in os.getenv(
-        "ALLOWED_HOSTS",
-        "localhost,127.0.0.1,identity"
-    ).split(",")
+    for host in os.getenv("ALLOWED_HOSTS", "localhost,127.0.0.1,identity").split(",")
     if host.strip()
 ]
 
@@ -93,26 +87,11 @@ AUTH_PASSWORD_VALIDATORS = [
         )
     },
     {
-        "NAME": (
-            "django.contrib.auth.password_validation."
-            "MinimumLengthValidator"
-        ),
-        "OPTIONS": {
-            "min_length": 12
-        },
+        "NAME": ("django.contrib.auth.password_validation." "MinimumLengthValidator"),
+        "OPTIONS": {"min_length": 12},
     },
-    {
-        "NAME": (
-            "django.contrib.auth.password_validation."
-            "CommonPasswordValidator"
-        )
-    },
-    {
-        "NAME": (
-            "django.contrib.auth.password_validation."
-            "NumericPasswordValidator"
-        )
-    },
+    {"NAME": ("django.contrib.auth.password_validation." "CommonPasswordValidator")},
+    {"NAME": ("django.contrib.auth.password_validation." "NumericPasswordValidator")},
 ]
 
 
@@ -128,12 +107,8 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "accounts.authentication.OpaqueSessionAuthentication"
     ],
-    "DEFAULT_PERMISSION_CLASSES": [
-        "rest_framework.permissions.IsAuthenticated"
-    ],
-    "DEFAULT_RENDERER_CLASSES": [
-        "rest_framework.renderers.JSONRenderer"
-    ],
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_THROTTLE_CLASSES": [],
 }
 
@@ -146,9 +121,7 @@ CACHES = {
     "default": {
         "BACKEND": "django_redis.cache.RedisCache",
         "LOCATION": REDIS_URL,
-        "OPTIONS": {
-            "CLIENT_CLASS": "django_redis.client.DefaultClient"
-        },
+        "OPTIONS": {"CLIENT_CLASS": "django_redis.client.DefaultClient"},
         "KEY_PREFIX": "temora_identity",
     }
 }
@@ -156,10 +129,7 @@ CACHES = {
 
 # Celery
 
-CELERY_BROKER_URL = os.getenv(
-    "CELERY_BROKER_URL",
-    REDIS_URL
-)
+CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL", REDIS_URL)
 CELERY_TASK_DEFAULT_QUEUE = "identity"
 
 CELERY_RESULT_BACKEND = None
@@ -184,8 +154,7 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # Email
 
 EMAIL_BACKEND = os.getenv(
-    "EMAIL_BACKEND",
-    "django.core.mail.backends.console.EmailBackend"
+    "EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend"
 )
 
 EMAIL_HOST = os.getenv("EMAIL_HOST", "localhost")
@@ -196,14 +165,9 @@ EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
 
 EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
 
-EMAIL_USE_TLS = (
-    os.getenv("EMAIL_USE_TLS", "true").lower() == "true"
-)
+EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "true").lower() == "true"
 
-DEFAULT_FROM_EMAIL = os.getenv(
-    "DEFAULT_FROM_EMAIL",
-    "no-reply@temora.local"
-)
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "no-reply@temora.local")
 
 
 # Next.js frontend
@@ -214,9 +178,7 @@ FRONTEND_URL = required("FRONTEND_URL").rstrip("/")
 # Internal microservice authentication
 
 try:
-    INTERNAL_SERVICE_KEYS = json.loads(
-        required("INTERNAL_SERVICE_KEYS_JSON")
-    )
+    INTERNAL_SERVICE_KEYS = json.loads(required("INTERNAL_SERVICE_KEYS_JSON"))
 
 except (json.JSONDecodeError, TypeError) as exc:
     raise ImproperlyConfigured(
@@ -235,30 +197,21 @@ if (
         for key, value in INTERNAL_SERVICE_KEYS.items()
     )
 ):
-    raise ImproperlyConfigured(
-        "Supply service IDs and secrets >=32 characters"
-    )
+    raise ImproperlyConfigured("Supply service IDs and secrets >=32 characters")
 
 
 # Production security
 
-SECURE_SSL_REDIRECT = (
-    os.getenv("SECURE_SSL_REDIRECT", "false").lower()
-    == "true"
-)
+SECURE_SSL_REDIRECT = os.getenv("SECURE_SSL_REDIRECT", "false").lower() == "true"
 
 SESSION_COOKIE_SECURE = not DEBUG
 
 CSRF_COOKIE_SECURE = not DEBUG
 
 SECURE_HSTS_SECONDS = (
-    31536000
-    if os.getenv("ENABLE_HSTS", "false").lower() == "true"
-    else 0
+    31536000 if os.getenv("ENABLE_HSTS", "false").lower() == "true" else 0
 )
 
-SECURE_HSTS_INCLUDE_SUBDOMAINS = (
-    SECURE_HSTS_SECONDS > 0
-)
+SECURE_HSTS_INCLUDE_SUBDOMAINS = SECURE_HSTS_SECONDS > 0
 
 SECURE_CONTENT_TYPE_NOSNIFF = True
