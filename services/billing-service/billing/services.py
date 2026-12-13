@@ -134,8 +134,8 @@ def apply_provider_subscription(subscription, data, actor_id=None):
     if provider_status == Subscription.Status.FREE:
         raise ValueError("Invalid provider subscription status")
 
-    period_start = data.get("current_period_start")
-    period_end = data.get("current_period_end")
+    period_start = data.get("current_period_start") or items[0].get("current_period_start")
+    period_end = data.get("current_period_end") or items[0].get("current_period_end")
 
     previous = {
         "plan": subscription.plan.code,
