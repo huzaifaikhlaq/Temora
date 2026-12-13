@@ -14,13 +14,19 @@ async function AuthenticatedDashboard({ children, modal }: { children: ReactNode
 
   let identity: Response;
   try { identity = await identityFetch("me", { method: "GET" }, true); }
-  catch { throw new Error("Identity service is currently unavailable."); }
+  catch (err) {
+    console.error("[WorkspaceLayout] identityFetch failed:", err);
+    throw new Error("Identity service is currently unavailable.");
+  }
   if (identity.status === 401 || identity.status === 403) redirect("/sign-in");
   if (!identity.ok) throw new Error("Unable to validate your session.");
 
   let workspaceResponse: Response;
   try { workspaceResponse = await workspaceFetch("workspaces", { method: "GET" }); }
-  catch { throw new Error("Workspace service is currently unavailable."); }
+  catch (err) {
+    console.error("[WorkspaceLayout] workspaceFetch failed:", err);
+    throw new Error("Workspace service is currently unavailable.");
+  }
   if (workspaceResponse.status === 401 || workspaceResponse.status === 403) redirect("/sign-in");
   if (!workspaceResponse.ok) throw new Error("Unable to load your workspaces.");
 
