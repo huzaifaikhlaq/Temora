@@ -1,20 +1,14 @@
 import "server-only";
-import { cookies } from "next/headers";
-import { SESSION_COOKIE } from "@/lib/identity";
 
+import { bffServiceFetch } from "@/lib/bff-fetch";
+
+const ISSUE_FETCH_CONFIG = {
+  envKey: "ISSUE_API_URL",
+} as const;
+
+/**
+ * Forward an authenticated request to the Issue service API.
+ */
 export async function issueFetch(path: string, options: RequestInit = {}): Promise<Response> {
-  const baseUrl = process.env.ISSUE_API_URL;
-  if (!baseUrl) throw new Error("ISSUE_API_URL is required");
-  const session = (await cookies()).get(SESSION_COOKIE)?.value;
-  if (!session) return Response.json({ detail: "Not authenticated" }, { status: 401 });
-  const headers = new Headers(options.headers);
-  headers.set("Accept", "application/json");
-  headers.set("Content-Type", "application/json");
-  headers.set("Authorization", `Bearer ${session}`);
-  return fetch(`${baseUrl.replace(/\/$/, "")}/api/${path.replace(/^\/|\/$/g, "")}/`, {
-    ...options,
-    headers,
-    cache: "no-store",
-    redirect: "manual",
-  });
+  return bffServiceFetch(ISSUE_FETCH_CONFIG, path, options);
 }
