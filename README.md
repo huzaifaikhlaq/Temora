@@ -85,6 +85,15 @@ pnpm.cmd dev
 
 The `*_API_URL` values in `.env.local` point to local service ports. For a full local application, start the backend with Compose first.
 
+Run frontend checks and unit tests with:
+
+```powershell
+pnpm.cmd typecheck
+pnpm.cmd lint
+pnpm.cmd format:check
+node --experimental-strip-types --test src/lib/service-url.test.ts src/features/workspace/member-label.test.ts
+```
+
 ## Stripe test mode
 
 Billing uses Stripe Checkout in subscription mode. Configure a Stripe test secret (`sk_test_...`), the test Price IDs for Pro and Team, and Checkout success/cancel URLs in `services/billing-service/.env`. The Stripe secret and webhook secret remain server-side. The Billing container applies migrations and seeds the catalog at startup; after changing Price IDs, refresh the plan catalog with:

@@ -1,6 +1,9 @@
 import type { WorkspaceMember } from "./types";
 
-export function workspaceMemberLabel(member: WorkspaceMember) {
+/**
+ * Format a human-readable label for a workspace member, falling back to a short user ID.
+ */
+export function workspaceMemberLabel(member: WorkspaceMember): string {
   const displayName =
     member.display_name?.trim() ||
     member.full_name?.trim() ||
