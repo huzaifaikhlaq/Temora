@@ -3,6 +3,9 @@ import type { Project } from "@/features/projects/api/client";
 
 const MAX_PARALLEL_PROJECT_REQUESTS = 4;
 
+/**
+ * Fetch issues across all given projects in a workspace using bounded concurrency.
+ */
 export async function loadWorkspaceIssues(workspaceId: string, projects: Project[]): Promise<Issue[]> {
   const results = new Array<Issue[]>(projects.length);
   let nextIndex = 0;
