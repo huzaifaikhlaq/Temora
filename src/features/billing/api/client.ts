@@ -1,3 +1,5 @@
+import { extractErrorDetail } from "@/lib/api-error";
+
 import type { Plan, PlanCode, Subscription, Payment, CheckoutResponse } from "../types/billing";
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -11,10 +13,10 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     },
   });
 
-  const data = await response.json();
+  const data = await response.json().catch(() => null);
 
   if (!response.ok) {
-    throw new Error(typeof data.detail === "string" ? data.detail : "Billing request failed.");
+    throw new Error(extractErrorDetail(data, "Billing request failed."));
   }
 
   return data as T;
@@ -24,6 +26,9 @@ function workspacePath(workspaceId: string, action: string) {
   return `workspaces/${workspaceId}/${action}`;
 }
 
+/**
+ * Client-side BFF helpers for workspace billing plans, subscriptions, and invoices.
+ */
 export const billingApi = {
   plans() {
     return request<Plan[]>("plans");
