@@ -91,7 +91,7 @@ Run frontend checks and unit tests with:
 pnpm.cmd typecheck
 pnpm.cmd lint
 pnpm.cmd format:check
-node --experimental-strip-types --test src/lib/service-url.test.ts src/features/workspace/member-label.test.ts
+pnpm.cmd test
 ```
 
 ## Stripe test mode

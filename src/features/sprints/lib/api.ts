@@ -61,6 +61,9 @@ export type RetroNote = {
   }[];
 };
 
+/**
+ * Send an authenticated request to the Sprint BFF API under `/api/sprint/`.
+ */
 export async function sprintApi<T>(
   path: string,
   method: "GET" | "POST" | "PATCH" | "DELETE" = "GET",
