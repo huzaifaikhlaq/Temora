@@ -2,6 +2,7 @@ import "server-only";
 
 import { cookies } from "next/headers";
 
+import { isSameOriginRequest } from "@/lib/origin";
 import { getRequiredEnvUrl } from "@/lib/service-url";
 
 export const SESSION_COOKIE = "temora_session";
@@ -48,9 +49,9 @@ export async function identityFetch(
  * Verify that an incoming request originates from the same origin as the app.
  */
 export function sameOrigin(request: Request): boolean {
-  const origin = request.headers.get("origin");
-
-  const site = request.headers.get("sec-fetch-site");
-
-  return origin === new URL(request.url).origin && (!site || site === "same-origin");
+  return isSameOriginRequest(
+    request.url,
+    request.headers.get("origin"),
+    request.headers.get("sec-fetch-site"),
+  );
 }
