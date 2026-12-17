@@ -1,3 +1,5 @@
+import { extractErrorDetail } from "@/lib/api-error";
+
 export interface NotificationItem {
   id: string;
   workspace_id: string;
@@ -22,12 +24,15 @@ export interface NotificationPage {
 async function request<T>(url: string, method = "GET"): Promise<T> {
   const response = await fetch(url, { method, credentials: "same-origin", cache: "no-store" });
   const data = await response.json().catch(() => ({ detail: "Invalid response" }));
-  if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : JSON.stringify(data));
+  if (!response.ok) throw new Error(extractErrorDetail(data, JSON.stringify(data)));
   return data as T;
 }
 
 const base = (workspaceId: string) => `/api/notification/workspaces/${workspaceId}/notifications`;
 
+/**
+ * Client-side BFF helpers for workspace notification inbox actions.
+ */
 export const notificationApi = {
   list: (workspaceId: string, page = 1) => request<NotificationPage>(`${base(workspaceId)}?page=${page}`),
   unreadCount: async (workspaceId: string) => (await request<{ unread_count: number }>(`${base(workspaceId)}/unread-count`)).unread_count,
