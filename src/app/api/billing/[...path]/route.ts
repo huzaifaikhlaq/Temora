@@ -1,21 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { bffErrorResponse as json } from "@/lib/bff-response";
 import { sameOrigin } from "@/lib/identity";
 import { billingFetch } from "@/lib/billing";
+import { isSafePathSegment } from "@/lib/validation";
 
 type Context = {
   params: Promise<{ path: string[] }>;
 };
-
-function json(detail: string, status: number) {
-  return NextResponse.json(
-    { detail },
-    {
-      status,
-      headers: { "Cache-Control": "no-store" },
-    },
-  );
-}
 
 async function forward(
   request: NextRequest,
@@ -24,11 +16,7 @@ async function forward(
 ) {
   const { path } = await context.params;
 
-  if (
-    path.length === 0 ||
-    path.length > 5 ||
-    !path.every((part) => /^[a-zA-Z0-9_-]{1,100}$/.test(part))
-  ) {
+  if (path.length === 0 || path.length > 5 || !path.every(isSafePathSegment)) {
     return json("Invalid billing path", 400);
   }
 
