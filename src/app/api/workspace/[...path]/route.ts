@@ -1,7 +1,9 @@
 
 import { NextRequest, NextResponse } from "next/server";
 
+import { bffErrorResponse as json } from "@/lib/bff-response";
 import { sameOrigin } from "@/lib/identity";
+import { isSafePathSegment } from "@/lib/validation";
 import { workspaceFetch } from "@/lib/workspace";
 
 type Context = {
@@ -10,24 +12,8 @@ type Context = {
 
 const ACTIVE_COOKIE = "temora_active_workspace";
 
-function json(detail: string, status: number) {
-  return NextResponse.json(
-    { detail },
-    {
-      status,
-      headers: { "Cache-Control": "no-store" },
-    },
-  );
-}
-
 function validPath(parts: string[]) {
-  return (
-    parts.length > 0 &&
-    parts.length <= 5 &&
-    parts.every((part) =>
-      /^[a-zA-Z0-9_-]{1,100}$/.test(part),
-    )
-  );
+  return parts.length > 0 && parts.length <= 5 && parts.every(isSafePathSegment);
 }
 
 async function forward(
