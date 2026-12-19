@@ -1,3 +1,5 @@
+import { extractErrorDetail } from "@/lib/api-error";
+
 export type Sprint = {
   id: string;
   workspace_id: string;
@@ -79,11 +81,7 @@ export async function sprintApi<T>(
 
   if (!response.ok) {
     const payload = await response.json().catch(() => null);
-
-    const message =
-      typeof payload?.detail === "string"
-        ? payload.detail
-        : JSON.stringify(payload ?? "Request failed");
+    const message = extractErrorDetail(payload, JSON.stringify(payload ?? "Request failed"));
 
     throw new Error(message);
   }

@@ -1,23 +1,20 @@
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 
+import { bffErrorResponse as failure } from "@/lib/bff-response";
 import { sameOrigin, SESSION_COOKIE } from "@/lib/identity";
+import { buildServiceApiUrl } from "@/lib/service-url";
+import { isUuid } from "@/lib/validation";
 
 type Context = { params: Promise<{ path: string[] }> };
 type Method = "GET" | "POST" | "PATCH";
 
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 function validPath(path: string[]) {
-  if (path[0] !== "workspaces" || !uuid.test(path[1] ?? "") || path[2] !== "notifications")
+  if (path[0] !== "workspaces" || !isUuid(path[1]) || path[2] !== "notifications")
     return false;
   if (path.length === 3) return true;
   if (path.length === 4) return ["unread-count", "read-all"].includes(path[3]);
-  return path.length === 5 && uuid.test(path[3]) && path[4] === "read";
-}
-
-function failure(detail: string, status: number) {
-  return NextResponse.json({ detail }, { status, headers: { "Cache-Control": "no-store" } });
+  return path.length === 5 && isUuid(path[3]) && path[4] === "read";
 }
 
 async function forward(request: NextRequest, context: Context, method: Method) {
@@ -31,7 +28,7 @@ async function forward(request: NextRequest, context: Context, method: Method) {
   const suffix =
     method === "GET" && path.length === 3 ? `?${new URL(request.url).searchParams.toString()}` : "";
   try {
-    const upstream = await fetch(`${base.replace(/\/$/, "")}/api/${path.join("/")}/${suffix}`, {
+    const upstream = await fetch(`${buildServiceApiUrl(base, path.join("/"))}${suffix}`, {
       method,
       headers: { Authorization: `Bearer ${session}`, Accept: "application/json" },
       cache: "no-store",
