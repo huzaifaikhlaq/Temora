@@ -1,3 +1,5 @@
+import { extractErrorDetail } from "@/lib/api-error";
+
 export interface IssueComment {
   id: string;
   issue_id: string;
@@ -62,14 +64,15 @@ async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
   }));
 
   if (!response.ok) {
-    const error = typeof data.detail === "string" ? data.detail : JSON.stringify(data);
-
-    throw new Error(error);
+    throw new Error(extractErrorDetail(data, JSON.stringify(data)));
   }
 
   return data as T;
 }
 
+/**
+ * Client-side BFF helpers for listing, creating, editing, and deleting issue comments.
+ */
 export const commentsApi = {
   list(workspaceId: string, projectId: string, issueId: string, page = 1, signal?: AbortSignal) {
     return request<CommentListResponse>(`${base(workspaceId, projectId, issueId)}?page=${page}`, {
