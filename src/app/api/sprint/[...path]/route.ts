@@ -1,7 +1,9 @@
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 
+import { bffErrorResponse as failure } from "@/lib/bff-response";
 import { sameOrigin, SESSION_COOKIE } from "@/lib/identity";
+import { isUuid } from "@/lib/validation";
 
 type Context = {
   params: Promise<{ path: string[] }>;
@@ -9,24 +11,22 @@ type Context = {
 
 type Method = "GET" | "POST" | "PATCH" | "DELETE";
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 function validPath(parts: string[], method: Method): boolean {
   // GET /workspaces/:wid/projects/:pid/sprints
   // POST /workspaces/:wid/projects/:pid/sprints
   if (
     parts.length === 5 &&
     parts[0] === "workspaces" &&
-    UUID_RE.test(parts[1]) &&
+    isUuid(parts[1]) &&
     parts[2] === "projects" &&
-    UUID_RE.test(parts[3]) &&
+    isUuid(parts[3]) &&
     parts[4] === "sprints"
   ) {
     return method === "GET" || method === "POST";
   }
 
   // All other routes begin with /sprints/:id
-  if (parts.length < 2 || parts[0] !== "sprints" || !UUID_RE.test(parts[1])) {
+  if (parts.length < 2 || parts[0] !== "sprints" || !isUuid(parts[1])) {
     return false;
   }
 
@@ -52,24 +52,24 @@ function validPath(parts: string[], method: Method): boolean {
     return false;
   }
 
-  if (parts.length === 4 && parts[2] === "report-jobs" && UUID_RE.test(parts[3])) {
+  if (parts.length === 4 && parts[2] === "report-jobs" && isUuid(parts[3])) {
     return method === "GET";
   }
 
   if (
     parts.length === 5 &&
     parts[2] === "report-jobs" &&
-    UUID_RE.test(parts[3])
+    isUuid(parts[3])
   ) {
     return (parts[4] === "download" && method === "GET") ||
       (parts[4] === "retry" && method === "POST");
   }
 
-  if (parts.length === 4 && parts[2] === "notes" && UUID_RE.test(parts[3])) {
+  if (parts.length === 4 && parts[2] === "notes" && isUuid(parts[3])) {
     return method === "PATCH" || method === "DELETE";
   }
 
-  if (parts.length === 5 && parts[2] === "notes" && UUID_RE.test(parts[3])) {
+  if (parts.length === 5 && parts[2] === "notes" && isUuid(parts[3])) {
     if (parts[4] === "vote") {
       return method === "POST" || method === "DELETE";
     }
@@ -80,16 +80,6 @@ function validPath(parts: string[], method: Method): boolean {
   }
 
   return false;
-}
-
-function failure(detail: string, status: number) {
-  return NextResponse.json(
-    { detail },
-    {
-      status,
-      headers: { "Cache-Control": "no-store" },
-    },
-  );
 }
 
 async function forward(request: NextRequest, context: Context, method: Method) {
