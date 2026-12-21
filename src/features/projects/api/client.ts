@@ -1,3 +1,5 @@
+import { extractErrorDetail } from "@/lib/api-error";
+
 export type ProjectStatus = "planning" | "in_progress" | "in_review" | "completed";
 
 export interface Project {
@@ -59,7 +61,7 @@ async function request<T>(
   if (!response.ok) {
     const error = await response.json().catch(() => ({ detail: "Request failed." }));
 
-    throw new Error(typeof error.detail === "string" ? error.detail : JSON.stringify(error));
+    throw new Error(extractErrorDetail(error, JSON.stringify(error)));
   }
 
   if (response.status === 204) {
@@ -73,6 +75,9 @@ function base(workspaceId: string) {
   return `workspaces/${workspaceId}/projects`;
 }
 
+/**
+ * Client-side BFF helpers for workspace projects and boards.
+ */
 export const projectApi = {
   list: (workspaceId: string) => request<Project[]>(base(workspaceId)),
 
