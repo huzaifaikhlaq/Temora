@@ -5,8 +5,13 @@ import { cookies } from "next/headers";
 import { SESSION_COOKIE } from "@/lib/identity";
 import { buildServiceApiUrl, getRequiredEnvUrl } from "@/lib/service-url";
 
+/**
+ * Configuration for forwarding an authenticated BFF request to a downstream service.
+ */
 export interface BffFetchConfig {
+  /** Environment variable holding the service base URL (e.g. `PROJECT_API_URL`). */
   envKey: string;
+  /** Optional request timeout in milliseconds applied when no `signal` is provided. */
   timeoutMs?: number;
 }
 
