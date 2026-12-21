@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { bffErrorResponse as json } from "@/lib/bff-response";
+import { ACTIVE_WORKSPACE_COOKIE as ACTIVE_COOKIE } from "@/lib/cookies";
 import { sameOrigin } from "@/lib/identity";
 import { isSafePathSegment } from "@/lib/validation";
 import { workspaceFetch } from "@/lib/workspace";
@@ -9,8 +10,6 @@ import { workspaceFetch } from "@/lib/workspace";
 type Context = {
   params: Promise<{ path: string[] }>;
 };
-
-const ACTIVE_COOKIE = "temora_active_workspace";
 
 function validPath(parts: string[]) {
   return parts.length > 0 && parts.length <= 5 && parts.every(isSafePathSegment);

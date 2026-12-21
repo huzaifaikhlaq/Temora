@@ -1,8 +1,10 @@
 
 import { NextRequest, NextResponse } from "next/server";
 
+import { bffErrorResponse as errorResponse } from "@/lib/bff-response";
 import { sameOrigin, SESSION_COOKIE } from "@/lib/identity";
 import { projectFetch } from "@/lib/project";
+import { isUuid } from "@/lib/validation";
 
 type Context = {
   params: Promise<{ path: string[] }>;
@@ -10,31 +12,18 @@ type Context = {
 
 type Method = "GET" | "POST" | "PATCH" | "DELETE";
 
-function errorResponse(detail: string, status: number) {
-  return NextResponse.json(
-    { detail },
-    {
-      status,
-      headers: { "Cache-Control": "no-store" },
-    },
-  );
-}
-
 function validPath(parts: string[]): boolean {
-  const uuid =
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
   if (
     parts.length < 3 ||
     parts.length > 6 ||
     parts[0] !== "workspaces" ||
     parts[2] !== "projects" ||
-    !uuid.test(parts[1])
+    !isUuid(parts[1])
   ) {
     return false;
   }
 
-  if (parts.length >= 4 && !uuid.test(parts[3])) {
+  if (parts.length >= 4 && !isUuid(parts[3])) {
     return false;
   }
 
@@ -42,7 +31,7 @@ function validPath(parts: string[]): boolean {
     return false;
   }
 
-  if (parts.length === 6 && (parts[4] !== "boards" || !uuid.test(parts[5]))) return false;
+  if (parts.length === 6 && (parts[4] !== "boards" || !isUuid(parts[5]))) return false;
 
   return true;
 }

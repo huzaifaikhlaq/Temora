@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { bffErrorResponse as errorResponse } from "@/lib/bff-response";
+import { ACTIVE_WORKSPACE_COOKIE } from "@/lib/cookies";
 import { identityFetch, sameOrigin, SESSION_COOKIE, SESSION_MAX_AGE } from "@/lib/identity";
 
 type RouteContext = { params: Promise<{ action: string }> };
@@ -12,7 +14,6 @@ const POST_ACTIONS = new Set([
   "verify-email",
   "reset-password",
 ]);
-const ACTIVE_WORKSPACE_COOKIE = "temora_active_workspace";
 
 function jsonResponse(data: unknown, status = 200): NextResponse {
   return NextResponse.json(data, {
@@ -21,10 +22,6 @@ function jsonResponse(data: unknown, status = 200): NextResponse {
       "Cache-Control": "no-store",
     },
   });
-}
-
-function errorResponse(detail: string, status: number): NextResponse {
-  return jsonResponse({ detail }, status);
 }
 
 // Read Django's JSON response.

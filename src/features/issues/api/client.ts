@@ -1,3 +1,5 @@
+import { extractErrorDetail } from "@/lib/api-error";
+
 export type IssueType = "story" | "task" | "bug" | "epic";
 
 export type IssueStatus = "backlog" | "to_do" | "in_progress" | "in_review" | "done";
@@ -116,9 +118,7 @@ async function parse<T>(response: Response): Promise<T> {
   }));
 
   if (!response.ok) {
-    const message = typeof payload.detail === "string" ? payload.detail : JSON.stringify(payload);
-
-    throw new Error(message);
+    throw new Error(extractErrorDetail(payload, JSON.stringify(payload)));
   }
 
   return payload as T;

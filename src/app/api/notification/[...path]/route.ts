@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 
 import { bffErrorResponse as failure } from "@/lib/bff-response";
+import { ACTIVE_WORKSPACE_COOKIE } from "@/lib/cookies";
 import { sameOrigin, SESSION_COOKIE } from "@/lib/identity";
 import { buildServiceApiUrl } from "@/lib/service-url";
 import { isUuid } from "@/lib/validation";
@@ -44,7 +45,7 @@ async function forward(request: NextRequest, context: Context, method: Method) {
     });
     if (upstream.status === 401) {
       response.cookies.delete(SESSION_COOKIE);
-      response.cookies.delete("temora_active_workspace");
+      response.cookies.delete(ACTIVE_WORKSPACE_COOKIE);
     }
     return response;
   } catch {
