@@ -1,3 +1,5 @@
+import { extractErrorDetail } from "@/lib/api-error";
+
 import type { Workspace, WorkspaceMember, WorkspaceInvitation, WorkspaceRole } from "../types";
 
 export interface WorkspaceWebhook {
@@ -54,7 +56,7 @@ async function request<T>(path: string, method = "GET", data?: unknown): Promise
   if (!response.ok) {
     const error = await response.json().catch(() => ({ detail: "Request failed" }));
 
-    throw new Error(typeof error.detail === "string" ? error.detail : JSON.stringify(error));
+    throw new Error(extractErrorDetail(error, JSON.stringify(error)));
   }
 
   if (response.status === 204) {
@@ -64,6 +66,9 @@ async function request<T>(path: string, method = "GET", data?: unknown): Promise
   return response.json() as Promise<T>;
 }
 
+/**
+ * Client-side BFF helpers for workspaces, members, invitations, webhooks, and audit logs.
+ */
 export const workspaceApi = {
   list: () => request<Workspace[]>("workspaces"),
 
