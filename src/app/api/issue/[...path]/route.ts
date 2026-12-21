@@ -1,7 +1,9 @@
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 
+import { bffErrorResponse as failure } from "@/lib/bff-response";
 import { sameOrigin, SESSION_COOKIE } from "@/lib/identity";
+import { isUuid } from "@/lib/validation";
 
 type Context = {
   params: Promise<{ path: string[] }>;
@@ -9,21 +11,19 @@ type Context = {
 
 type Method = "GET" | "POST" | "PATCH" | "DELETE";
 
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 function validPath(p: string[]) {
   if (
     [5, 6, 7].includes(p.length) &&
     p[0] === "workspaces" &&
     p[2] === "projects" &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(p[1]) &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(p[3]) &&
+    isUuid(p[1]) &&
+    isUuid(p[3]) &&
     p[4] === "workflow"
   ) {
     return (
       p.length === 5 ||
       (p.length === 6 && p[5] === "statuses") ||
-      (p.length === 7 && p[5] === "statuses" && uuid.test(p[6]))
+      (p.length === 7 && p[5] === "statuses" && isUuid(p[6]))
     );
   }
 
@@ -32,13 +32,13 @@ function validPath(p: string[]) {
     p[0] !== "workspaces" ||
     p[2] !== "projects" ||
     p[4] !== "issues" ||
-    !uuid.test(p[1]) ||
-    !uuid.test(p[3])
+    !isUuid(p[1]) ||
+    !isUuid(p[3])
   ) {
     return false;
   }
 
-  if (p.length > 5 && !uuid.test(p[5])) {
+  if (p.length > 5 && !isUuid(p[5])) {
     return false;
   }
 
@@ -46,23 +46,11 @@ function validPath(p: string[]) {
     return false;
   }
 
-  if (p.length > 7 && !uuid.test(p[7])) {
+  if (p.length > 7 && !isUuid(p[7])) {
     return false;
   }
 
   return true;
-}
-
-function failure(detail: string, status: number) {
-  return NextResponse.json(
-    { detail },
-    {
-      status,
-      headers: {
-        "Cache-Control": "no-store",
-      },
-    },
-  );
 }
 
 async function forward(request: NextRequest, context: Context, method: Method) {
