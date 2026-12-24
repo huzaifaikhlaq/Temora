@@ -39,11 +39,12 @@ class SprintReportJobTests(TestCase):
         scope,
     ):
         scope.return_value = (self.sprint, "owner")
-        response = self.client.post(
-            f"/api/sprints/{self.sprint.id}/report-jobs/",
-            {"format": "burndown-csv"},
-            format="json",
-        )
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(
+                f"/api/sprints/{self.sprint.id}/report-jobs/",
+                {"format": "burndown-csv"},
+                format="json",
+            )
         self.assertEqual(response.status_code, 202)
         job = SprintReportJob.objects.get(pk=response.data["id"])
         self.assertEqual(job.status, SprintReportJob.Status.PENDING)
