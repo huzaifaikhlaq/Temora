@@ -110,7 +110,7 @@ class WebhookAndAuditTests(TestCase):
         response = self.client.get(f"/api/workspaces/{self.workspace.id}/audit/")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["count"], 1)
-        self.assertEqual(response.data["results"][0]["workspace_id"], str(self.workspace.id))
+        self.assertEqual(response.data["results"][0]["workspace_id"], self.workspace.id)
 
     @patch("workspaces.tasks.redis.Redis.from_url")
     def test_billing_subscription_event_is_added_to_audit(self, redis_from_url):

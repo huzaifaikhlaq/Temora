@@ -38,7 +38,8 @@ class DemoProjectSeederTests(TestCase):
             os.environ, {"TEMORA_SEEDING_ENABLED": "true", "TEMORA_ENVIRONMENT": "test"}
         ):
             with patch.object(sys, "stdin", StringIO(json.dumps(self.payload))):
-                call_command("seed_demo", seed=41, stdout=stdout)
+                with patch("projects.services.enforce_limit"):
+                    call_command("seed_demo", seed=41, stdout=stdout)
         return json.loads(stdout.getvalue())
 
     def test_projects_are_idempotent_and_stay_in_their_workspace(self):

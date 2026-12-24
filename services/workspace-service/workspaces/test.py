@@ -16,6 +16,7 @@ def user(email):
         "id": str(uuid.uuid4()),
         "email": email,
         "full_name": email,
+        "email_verified": True,
         "is_active": True,
     })
 

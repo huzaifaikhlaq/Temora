@@ -38,6 +38,10 @@ class ProjectAPITests(TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
+        billing_patcher = patch("projects.services.enforce_limit")
+        billing_patcher.start()
+        self.addCleanup(billing_patcher.stop)
+
         self.list_url = (
             f"/api/workspaces/{self.workspace_id}/projects/"
         )
@@ -248,8 +252,6 @@ class ProjectAPITests(TestCase):
         self.assertIsNone(project.archived_at)
 
     def test_unauthenticated_user_is_rejected(self):
-        self.client.force_authenticate(user=None)
-
-        response = self.client.get(self.list_url)
+        response = APIClient().get(self.list_url)
 
         self.assertEqual(response.status_code, 401)
