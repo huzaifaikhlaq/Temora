@@ -96,11 +96,11 @@ jobs:
       SPRINT_API_URL: http://127.0.0.1:8004
       NOTIFICATION_API_URL: http://127.0.0.1:8006
       SERVICE_ID: ci-service
-      INTERNAL_SERVICE_KEY: ci-internal-key
-      SPRINT_INTERNAL_KEY: ci-sprint-key
-      BILLING_SERVICE_KEY: ci-billing-key
-      INTERNAL_SERVICE_KEYS_JSON: '{"workspace-service":"ci-key","project-service":"ci-key","issue-service":"ci-key"}'
-      BILLING_CALLER_KEYS_JSON: '{"workspace-service":"ci-key","project-service":"ci-key","issue-service":"ci-key"}'
+      INTERNAL_SERVICE_KEY: ci-internal-service-key-for-ci-tests-32-chars
+      SPRINT_INTERNAL_KEY: ci-sprint-internal-key-for-ci-tests-32-chars
+      BILLING_SERVICE_KEY: ci-billing-service-key-for-ci-tests-32-chars
+      INTERNAL_SERVICE_KEYS_JSON: '{"workspace-service":"ci-internal-service-key-for-ci-tests-32-chars","project-service":"ci-internal-service-key-for-ci-tests-32-chars","issue-service":"ci-internal-service-key-for-ci-tests-32-chars"}'
+      BILLING_CALLER_KEYS_JSON: '{"workspace-service":"ci-billing-caller-key-for-ci-tests-32-chars","project-service":"ci-billing-caller-key-for-ci-tests-32-chars","issue-service":"ci-billing-caller-key-for-ci-tests-32-chars"}'
       FRONTEND_URL: http://127.0.0.1:3000
       ALLOWED_HOSTS: localhost,127.0.0.1,identity,workspace,project,issue,sprint,billing,notification
       ISSUE_EVENTS_REDIS_URL: redis://127.0.0.1:6379/0
