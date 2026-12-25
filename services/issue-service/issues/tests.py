@@ -3,7 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.test import TestCase
-from rest_framework.exceptions import NotFound
+from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.test import APIClient
 
 from .models import Issue
@@ -81,3 +81,15 @@ class IssueAPITests(TestCase):
         response = APIClient().get("/api/health/")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data, {"status": "ok"})
+
+    def test_viewer_cannot_create_issue(self):
+        with patch(
+            "issues.views.require_scope",
+            side_effect=PermissionDenied("Viewers cannot modify issues"),
+        ):
+            response = self.client.post(
+                self.list_url,
+                {"title": "Blocked write"},
+                format="json",
+            )
+        self.assertEqual(response.status_code, 403)
