@@ -16,6 +16,7 @@ class DependencyUnavailable(APIException):
 
 
 def service_get(request, base_url, path):
+    """Perform an authenticated GET request against another internal Temora service."""
     token = request.auth
 
     if not isinstance(token, str) or not token:
@@ -52,6 +53,7 @@ def service_get(request, base_url, path):
 
 
 def require_scope(request,workspace_id,project_id,write=False,include_role=False,):
+    """Verify workspace membership, project scope, and write permissions for the request."""
     workspace = service_get(
         request,
         settings.WORKSPACE_API_URL,
@@ -99,6 +101,7 @@ def require_scope(request,workspace_id,project_id,write=False,include_role=False
 
 
 def validate_assignee(request, workspace_id, assignee_id):
+    """Ensure a non-null assignee belongs to the given workspace."""
     if assignee_id is None:
         return
 
