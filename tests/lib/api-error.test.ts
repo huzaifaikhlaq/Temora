@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { extractErrorDetail } from "./api-error.ts";
+import { extractErrorDetail } from "../../src/lib/api-error.ts";
 
 describe("extractErrorDetail", () => {
   it("returns trimmed string payloads directly", () => {
