@@ -126,3 +126,7 @@ class IssueAPITests(TestCase):
                 None,
             )
         mock_get.assert_not_called()
+
+    def test_invalid_assignee_filter_is_rejected(self):
+        response = self.client.get(f"{self.list_url}?assignee_id=not-a-uuid")
+        self.assertEqual(response.status_code, 400)
