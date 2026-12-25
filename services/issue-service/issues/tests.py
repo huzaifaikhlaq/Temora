@@ -8,6 +8,7 @@ from rest_framework.test import APIClient
 
 from .models import Issue
 from .permissions import validate_assignee
+from .sprint_guard import validate_sprint_assignment
 
 
 class IssueAPITests(TestCase):
@@ -114,4 +115,14 @@ class IssueAPITests(TestCase):
     def test_validate_assignee_skips_none(self):
         with patch("issues.permissions.service_get") as mock_get:
             validate_assignee(SimpleNamespace(auth="test-session"), self.workspace_id, None)
+        mock_get.assert_not_called()
+
+    def test_validate_sprint_assignment_skips_none(self):
+        with patch("issues.sprint_guard.requests.get") as mock_get:
+            validate_sprint_assignment(
+                SimpleNamespace(auth="test-session"),
+                self.workspace_id,
+                self.project_id,
+                None,
+            )
         mock_get.assert_not_called()
