@@ -76,3 +76,8 @@ class IssueAPITests(TestCase):
             format="json",
         )
         self.assertEqual(response.status_code, 400)
+
+    def test_health_endpoint(self):
+        response = APIClient().get("/api/health/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data, {"status": "ok"})
