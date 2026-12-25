@@ -9,8 +9,8 @@ from unittest.mock import patch
 from django.test import TestCase
 from rest_framework.test import APIClient
 
-from .models import AuditLog, Membership, OutgoingWebhook, Workspace
-from .tasks import (
+from workspaces.models import AuditLog, Membership, OutgoingWebhook, Workspace
+from workspaces.tasks import (
     _post_signed_webhook,
     _safe_public_addresses,
     process_billing_events,
@@ -187,7 +187,7 @@ class WebhookAndAuditTests(TestCase):
             subscribed_events=["issue.created"],
             signing_secret="whsec_test_secret",
         )
-        from .models import WebhookDelivery
+        from workspaces.models import WebhookDelivery
 
         delivery = WebhookDelivery.objects.create(
             webhook=webhook,

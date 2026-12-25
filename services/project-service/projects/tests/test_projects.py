@@ -9,7 +9,7 @@ from django.test import TestCase
 from rest_framework.exceptions import NotFound
 from rest_framework.test import APIClient
 
-from .models import Board, Project, ProjectEvent
+from projects.models import Board, Project, ProjectEvent
 
 class ProjectAPITests(TestCase):
 

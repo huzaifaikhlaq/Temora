@@ -11,15 +11,15 @@ from django.test import TestCase
 from rest_framework.exceptions import NotFound
 from rest_framework.test import APIClient
 
-from .models import (
+from issues.models import (
     Issue,
     IssueComment,
     IssueEvent,
 )
 
-from .comment_services import extract_mentions
+from issues.comment_services import extract_mentions
 
-from .management.commands.publish_issue_events import (
+from issues.management.commands.publish_issue_events import (
     publish_one,
 )
 

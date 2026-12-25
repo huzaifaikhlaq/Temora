@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { workspaceMemberLabel } from "./member-label.ts";
-import type { WorkspaceMember } from "./types.ts";
+import { workspaceMemberLabel } from "../../../src/features/workspace/member-label.ts";
+import type { WorkspaceMember } from "../../../src/features/workspace/types.ts";
 
 function makeMember(overrides: Partial<WorkspaceMember> = {}): WorkspaceMember {
   return {

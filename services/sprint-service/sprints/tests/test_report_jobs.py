@@ -7,8 +7,8 @@ from django.test import TestCase
 from rest_framework.exceptions import NotFound
 from rest_framework.test import APIClient
 
-from .models import Sprint, SprintReportJob
-from .tasks import generate_report_job
+from sprints.models import Sprint, SprintReportJob
+from sprints.tasks import generate_report_job
 
 
 class SprintReportJobTests(TestCase):

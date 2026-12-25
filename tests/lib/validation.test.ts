@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { isSafePathSegment, isUuid } from "./validation.ts";
+import { isSafePathSegment, isUuid } from "../../src/lib/validation.ts";
 
 describe("isUuid", () => {
   it("accepts valid UUIDs regardless of case", () => {

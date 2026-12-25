@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 
-import { buildServiceApiUrl, getRequiredEnvUrl } from "./service-url.ts";
+import { buildServiceApiUrl, getRequiredEnvUrl } from "../../src/lib/service-url.ts";
 
 describe("getRequiredEnvUrl", () => {
   const envKey = "TEMORA_TEST_SERVICE_URL";

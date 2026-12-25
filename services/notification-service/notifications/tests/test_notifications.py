@@ -5,8 +5,8 @@ from unittest.mock import patch
 from django.test import TestCase
 from rest_framework.test import APIClient
 
-from .models import Notification, NotificationEvent
-from .tasks import process_event
+from notifications.models import Notification, NotificationEvent
+from notifications.tasks import process_event
 
 
 class NotificationEventTests(TestCase):

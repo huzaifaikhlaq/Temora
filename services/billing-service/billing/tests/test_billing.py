@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from rest_framework.test import APIClient
 
-from .models import (
+from billing.models import (
     Plan,
     Subscription,
     CheckoutAttempt,
@@ -22,18 +22,18 @@ from .models import (
     WebhookEvent,
 )
 
-from .entitlements import (
+from billing.entitlements import (
     get_subscription,
     get_entitlements,
 )
 
-from .services import (
+from billing.services import (
     apply_provider_subscription,
     start_checkout,
     sync_provider_transaction,
 )
-from .tasks import publish_subscription_audit_events
-from . import stripe as stripe_client
+from billing.tasks import publish_subscription_audit_events
+from billing import stripe as stripe_client
 
 
 class BillingTests(TestCase):
