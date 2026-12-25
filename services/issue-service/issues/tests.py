@@ -93,3 +93,19 @@ class IssueAPITests(TestCase):
                 format="json",
             )
         self.assertEqual(response.status_code, 403)
+
+    def test_draft_issue_hidden_from_other_members(self):
+        draft = Issue.objects.create(
+            workspace_id=self.workspace_id,
+            project_id=self.project_id,
+            reporter_id=uuid.uuid4(),
+            number=2,
+            key="TEM-2",
+            title="Private draft",
+            is_draft=True,
+        )
+        list_response = self.client.get(f"{self.list_url}?include_drafts=1")
+        self.assertEqual(list_response.status_code, 200)
+        self.assertNotIn(str(draft.id), [item["id"] for item in list_response.data])
+        detail_response = self.client.get(f"{self.list_url}{draft.id}/")
+        self.assertEqual(detail_response.status_code, 404)
