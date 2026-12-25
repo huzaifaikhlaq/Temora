@@ -6,9 +6,9 @@ from django.test import TestCase
 from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.test import APIClient
 
-from .models import Issue
-from .permissions import validate_assignee
-from .sprint_guard import validate_sprint_assignment
+from issues.models import Issue
+from issues.permissions import validate_assignee
+from issues.sprint_guard import validate_sprint_assignment
 
 
 class IssueAPITests(TestCase):

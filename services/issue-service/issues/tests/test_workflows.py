@@ -6,8 +6,8 @@ from django.test import TestCase
 from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIClient
 
-from .models import Issue, IssueWorkflow, WorkflowStatus, WorkflowTransition
-from .workflow_services import ensure_default_workflow, status_for_issue
+from issues.models import Issue, IssueWorkflow, WorkflowStatus, WorkflowTransition
+from issues.workflow_services import ensure_default_workflow, status_for_issue
 
 
 class WorkflowServiceTests(TestCase):
