@@ -19,6 +19,7 @@ def validate_sprint_assignment(
     project_id,
     sprint_id,
 ):
+    """Validate that a non-null sprint ID belongs to the target workspace and project."""
     if sprint_id is None:
         return
 
