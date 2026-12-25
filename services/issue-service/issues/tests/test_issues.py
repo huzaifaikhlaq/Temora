@@ -24,6 +24,9 @@ class IssueAPITests(TestCase):
         patcher = patch("issues.views.require_scope", side_effect=self.check_scope)
         patcher.start()
         self.addCleanup(patcher.stop)
+        billing_patcher = patch("issues.services.enforce_limit")
+        billing_patcher.start()
+        self.addCleanup(billing_patcher.stop)
         self.list_url = f"/api/workspaces/{self.workspace_id}/projects/{self.project_id}/issues/"
 
     def check_scope(self, request, workspace_id, project_id, write=False, include_role=False):

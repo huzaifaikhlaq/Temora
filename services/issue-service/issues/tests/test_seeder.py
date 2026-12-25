@@ -34,6 +34,9 @@ class DemoIssueSeederTests(TestCase):
         }
         self.fake = Faker()
         self.rng = random.Random(7)
+        billing_patcher = patch("issues.services.enforce_limit")
+        billing_patcher.start()
+        self.addCleanup(billing_patcher.stop)
 
     def make_issue(self, record_key, **kwargs):
         return create_marked_issue(
