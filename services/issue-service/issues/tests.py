@@ -7,6 +7,7 @@ from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.test import APIClient
 
 from .models import Issue
+from .permissions import validate_assignee
 
 
 class IssueAPITests(TestCase):
@@ -109,3 +110,8 @@ class IssueAPITests(TestCase):
         self.assertNotIn(str(draft.id), [item["id"] for item in list_response.data])
         detail_response = self.client.get(f"{self.list_url}{draft.id}/")
         self.assertEqual(detail_response.status_code, 404)
+
+    def test_validate_assignee_skips_none(self):
+        with patch("issues.permissions.service_get") as mock_get:
+            validate_assignee(SimpleNamespace(auth="test-session"), self.workspace_id, None)
+        mock_get.assert_not_called()
