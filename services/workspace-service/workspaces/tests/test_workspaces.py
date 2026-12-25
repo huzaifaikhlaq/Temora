@@ -7,8 +7,8 @@ from django.db import IntegrityError
 
 from rest_framework.test import APIClient
 
-from .models import Workspace, Membership
-from .authentication import IdentityUser
+from workspaces.models import Workspace, Membership
+from workspaces.authentication import IdentityUser
 
 
 def user(email):
