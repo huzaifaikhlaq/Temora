@@ -27,6 +27,7 @@ from .sprint_guard import validate_sprint_assignment
 
 
 def get_issue(request, workspace_id, project_id, issue_id):
+    """Fetch a non-archived issue in the project, hiding other users' drafts."""
     issue = get_object_or_404(
         Issue.objects.prefetch_related(
             "attachments",
@@ -53,6 +54,7 @@ class Health(APIView):
 
 
 class IssueCollection(APIView):
+    """List and create issues scoped to a workspace project."""
     permission_classes = [IsAuthenticated]
 
     def get(self, request, workspace_id, project_id):
@@ -152,6 +154,7 @@ class IssueCollection(APIView):
 
 
 class IssueDetail(APIView):
+    """Retrieve, update, or archive a single project issue."""
     permission_classes = [IsAuthenticated]
 
     def get(self, request, workspace_id, project_id, issue_id):
