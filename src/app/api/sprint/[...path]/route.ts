@@ -1,8 +1,10 @@
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 
-import { bffErrorResponse as failure } from "@/lib/bff-response";
+import { bffErrorResponse as failure, clearSessionCookies } from "@/lib/bff-response";
+import { readJsonRequestBody } from "@/lib/bff-request";
 import { sameOrigin, SESSION_COOKIE } from "@/lib/identity";
+import { buildServiceApiUrl } from "@/lib/service-url";
 import { isUuid } from "@/lib/validation";
 
 type Context = {
@@ -113,23 +115,11 @@ async function forward(request: NextRequest, context: Context, method: Method) {
   let body: string | undefined;
 
   if (method === "POST" || method === "PATCH") {
-    const contentType = request.headers.get("content-type")?.split(";")[0]?.trim()?.toLowerCase();
-
-    if (contentType !== "application/json") {
-      return failure("Expected JSON", 415);
+    const parsed = await readJsonRequestBody(request, 100_000);
+    if (!parsed.ok) {
+      return failure(parsed.detail, parsed.status);
     }
-
-    try {
-      body = await request.text();
-
-      if (body.length > 100_000) {
-        return failure("Request too large", 413);
-      }
-
-      JSON.parse(body);
-    } catch {
-      return failure("Invalid JSON", 400);
-    }
+    body = parsed.body;
 
     headers.set("Content-Type", "application/json");
   }
@@ -138,7 +128,7 @@ async function forward(request: NextRequest, context: Context, method: Method) {
 
   const query = method === "GET" ? `?${params.toString()}` : "";
 
-  const url = `${base.replace(/\/$/, "")}` + `/api/${path.join("/")}/${query}`;
+  const url = `${buildServiceApiUrl(base, path.join("/"))}${query}`;
 
   try {
     const upstream = await fetch(url, {
@@ -202,8 +192,7 @@ async function forward(request: NextRequest, context: Context, method: Method) {
     });
 
     if (upstream.status === 401) {
-      response.cookies.delete(SESSION_COOKIE);
-      response.cookies.delete("temora_active_workspace");
+      clearSessionCookies(response);
     }
 
     return response;
