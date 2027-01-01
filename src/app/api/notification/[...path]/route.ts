@@ -1,8 +1,7 @@
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 
-import { bffErrorResponse as failure } from "@/lib/bff-response";
-import { ACTIVE_WORKSPACE_COOKIE } from "@/lib/cookies";
+import { bffErrorResponse as failure, clearSessionCookies } from "@/lib/bff-response";
 import { sameOrigin, SESSION_COOKIE } from "@/lib/identity";
 import { buildServiceApiUrl } from "@/lib/service-url";
 import { isUuid } from "@/lib/validation";
@@ -44,8 +43,7 @@ async function forward(request: NextRequest, context: Context, method: Method) {
       headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
     });
     if (upstream.status === 401) {
-      response.cookies.delete(SESSION_COOKIE);
-      response.cookies.delete(ACTIVE_WORKSPACE_COOKIE);
+      clearSessionCookies(response);
     }
     return response;
   } catch {
