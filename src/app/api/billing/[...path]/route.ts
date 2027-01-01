@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { bffErrorResponse as json } from "@/lib/bff-response";
+import { readJsonRequestBody } from "@/lib/bff-request";
 import { sameOrigin } from "@/lib/identity";
 import { billingFetch } from "@/lib/billing";
 import { isSafePathSegment } from "@/lib/validation";
@@ -27,23 +28,11 @@ async function forward(
   let body: string | undefined;
 
   if (method === "POST") {
-    const contentType = request.headers
-      .get("content-type")
-      ?.split(";")[0]
-      .trim()
-      .toLowerCase();
-
-    if (contentType !== "application/json") {
-      return json("Expected JSON", 415);
+    const parsed = await readJsonRequestBody(request);
+    if (!parsed.ok) {
+      return json(parsed.detail, parsed.status);
     }
-
-    try {
-      body = await request.text();
-      if (body.length > 65536) return json("Request too large", 413);
-      JSON.parse(body);
-    } catch {
-      return json("Invalid JSON", 400);
-    }
+    body = parsed.body;
   }
 
   try {
