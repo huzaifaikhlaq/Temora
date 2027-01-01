@@ -26,4 +26,19 @@ describe("isSameOriginRequest", () => {
       false,
     );
   });
+
+  it("returns false for same-site, scheme, or port mismatches", () => {
+    assert.equal(
+      isSameOriginRequest("https://temora.app/api/auth/login", "https://temora.app", "same-site"),
+      false,
+    );
+    assert.equal(
+      isSameOriginRequest("https://temora.app/api/auth/login", "http://temora.app", "same-origin"),
+      false,
+    );
+    assert.equal(
+      isSameOriginRequest("https://temora.app:3000/api/auth/login", "https://temora.app:3001", null),
+      false,
+    );
+  });
 });

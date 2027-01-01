@@ -34,4 +34,12 @@ describe("buildServiceApiUrl", () => {
   it("handles empty path cleanly", () => {
     assert.equal(buildServiceApiUrl("http://localhost:8001", "/"), "http://localhost:8001/api/");
   });
+
+  it("strips multiple leading and trailing slashes from base and path", () => {
+    assert.equal(
+      buildServiceApiUrl("http://localhost:8001///", "///sprints/123/report///"),
+      "http://localhost:8001/api/sprints/123/report/",
+    );
+    assert.equal(buildServiceApiUrl("http://localhost:8001", ""), "http://localhost:8001/api/");
+  });
 });
