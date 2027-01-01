@@ -1,10 +1,11 @@
 
 import { NextRequest, NextResponse } from "next/server";
 
-import { bffErrorResponse as json } from "@/lib/bff-response";
+import { bffErrorResponse as json, clearSessionCookies } from "@/lib/bff-response";
+import { readJsonRequestBody } from "@/lib/bff-request";
 import { ACTIVE_WORKSPACE_COOKIE as ACTIVE_COOKIE } from "@/lib/cookies";
 import { sameOrigin } from "@/lib/identity";
-import { isSafePathSegment } from "@/lib/validation";
+import { isSafePathSegment, isUuid } from "@/lib/validation";
 import { workspaceFetch } from "@/lib/workspace";
 
 type Context = {
@@ -73,7 +74,7 @@ async function forward(
     if (
       !payload ||
       typeof payload.workspace_id !== "string" ||
-      !/^[0-9a-f-]{36}$/i.test(payload.workspace_id)
+      !isUuid(payload.workspace_id)
     ) {
       return json("Invalid workspace ID", 400);
     }
@@ -121,27 +122,11 @@ async function forward(
   let body: string | undefined;
 
   if (method === "POST" || method === "PATCH") {
-    const contentType = request.headers
-      .get("content-type")
-      ?.split(";")[0]
-      .trim()
-      .toLowerCase();
-
-    if (contentType !== "application/json") {
-      return json("Expected JSON", 415);
+    const parsed = await readJsonRequestBody(request);
+    if (!parsed.ok) {
+      return json(parsed.detail, parsed.status);
     }
-
-    try {
-      body = await request.text();
-
-      if (body.length > 65536) {
-        return json("Request too large", 413);
-      }
-
-      JSON.parse(body);
-    } catch {
-      return json("Invalid JSON", 400);
-    }
+    body = parsed.body;
   }
 
   try {
@@ -176,8 +161,7 @@ async function forward(
       },
     });
     if (upstream.status === 401) {
-      response.cookies.delete("temora_session");
-      response.cookies.delete(ACTIVE_COOKIE);
+      clearSessionCookies(response);
     }
     return response;
   } catch {
