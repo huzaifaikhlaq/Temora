@@ -1,8 +1,9 @@
 
 import { NextRequest, NextResponse } from "next/server";
 
-import { bffErrorResponse as errorResponse } from "@/lib/bff-response";
-import { sameOrigin, SESSION_COOKIE } from "@/lib/identity";
+import { bffErrorResponse as errorResponse, clearSessionCookies } from "@/lib/bff-response";
+import { readJsonRequestBody } from "@/lib/bff-request";
+import { sameOrigin } from "@/lib/identity";
 import { projectFetch } from "@/lib/project";
 import { isUuid } from "@/lib/validation";
 
@@ -54,27 +55,11 @@ async function forward(
   let body: string | undefined;
 
   if (method === "POST" || method === "PATCH") {
-    const contentType = request.headers
-      .get("content-type")
-      ?.split(";")[0]
-      .trim()
-      .toLowerCase();
-
-    if (contentType !== "application/json") {
-      return errorResponse("Expected JSON.", 415);
+    const parsed = await readJsonRequestBody(request);
+    if (!parsed.ok) {
+      return errorResponse(`${parsed.detail}.`, parsed.status);
     }
-
-    try {
-      body = await request.text();
-
-      if (body.length > 65536) {
-        return errorResponse("Request too large.", 413);
-      }
-
-      JSON.parse(body);
-    } catch {
-      return errorResponse("Invalid JSON.", 400);
-    }
+    body = parsed.body;
   }
 
   try {
@@ -108,8 +93,7 @@ async function forward(
     );
 
     if (upstream.status === 401) {
-      response.cookies.delete(SESSION_COOKIE);
-      response.cookies.delete("temora_active_workspace");
+      clearSessionCookies(response);
     }
 
     return response;
