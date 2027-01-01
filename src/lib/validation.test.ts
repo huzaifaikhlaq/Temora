@@ -32,4 +32,11 @@ describe("isSafePathSegment", () => {
     assert.equal(isSafePathSegment("a?b"), false);
     assert.equal(isSafePathSegment("a".repeat(101)), false);
   });
+
+  it("rejects encoded slashes, backslashes, and whitespace", () => {
+    assert.equal(isSafePathSegment("a%2fb"), false);
+    assert.equal(isSafePathSegment("a\\b"), false);
+    assert.equal(isSafePathSegment("report jobs"), false);
+    assert.equal(isSafePathSegment("a#hash"), false);
+  });
 });

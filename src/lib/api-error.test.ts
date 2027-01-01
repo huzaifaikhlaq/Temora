@@ -22,4 +22,13 @@ describe("extractErrorDetail", () => {
     assert.equal(extractErrorDetail({}, "Fallback"), "Fallback");
     assert.equal(extractErrorDetail({ detail: "   ", code: 500 }, "Fallback"), "Fallback");
   });
+
+  it("skips blank higher-priority fields and handles primitive payloads", () => {
+    assert.equal(
+      extractErrorDetail({ detail: "   ", message: "  Rate limited  ", error: "Ignored" }, "Fallback"),
+      "Rate limited",
+    );
+    assert.equal(extractErrorDetail(404, "Fallback"), "Fallback");
+    assert.equal(extractErrorDetail("   ", "Fallback"), "Fallback");
+  });
 });
